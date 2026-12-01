@@ -359,9 +359,9 @@ func WeaklyTypedHook(
 				return "1", nil
 			}
 			return "0", nil
-		case reflect.Float32:
+		case reflect.Float32, reflect.Float64:
 			return strconv.FormatFloat(dataVal.Float(), 'f', -1, 64), nil
-		case reflect.Int:
+		case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64:
 			return strconv.FormatInt(dataVal.Int(), 10), nil
 		case reflect.Slice:
 			dataType := dataVal.Type()
@@ -369,7 +369,7 @@ func WeaklyTypedHook(
 			if elemKind == reflect.Uint8 {
 				return string(dataVal.Interface().([]uint8)), nil
 			}
-		case reflect.Uint:
+		case reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64:
 			return strconv.FormatUint(dataVal.Uint(), 10), nil
 		}
 	}
