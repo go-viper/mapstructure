@@ -552,10 +552,14 @@ func isNil(input any) bool {
 
 // Decodes an unknown data type into a specific reflection value.
 func (d *Decoder) decode(name string, input any, outVal reflect.Value) error {
+	return d.decodeWithHook(name, input, outVal, true)
+}
+
+func (d *Decoder) decodeWithHook(name string, input any, outVal reflect.Value, applyHook bool) error {
 	var (
 		inputVal   = reflect.ValueOf(input)
 		outputKind = getKind(outVal)
-		decodeNil  = d.config.DecodeNil && d.cachedDecodeHook != nil
+		decodeNil  = d.config.DecodeNil && d.cachedDecodeHook != nil && applyHook
 	)
 	if isNil(input) {
 		// Typed nils won't match the "input == nil" below, so reset input.
@@ -598,7 +602,7 @@ func (d *Decoder) decode(name string, input any, outVal reflect.Value) error {
 		}
 	}
 
-	if d.cachedDecodeHook != nil {
+	if applyHook && d.cachedDecodeHook != nil {
 		// We have a DecodeHook, so let's pre-process the input.
 		var err error
 		input, err = d.cachedDecodeHook(inputVal, outVal)
@@ -1239,8 +1243,25 @@ func (d *Decoder) decodeMapFromStruct(name string, dataVal reflect.Value, val re
 			addrVal := reflect.New(vMap.Type())
 			reflect.Indirect(addrVal).Set(vMap)
 
-			err := d.decode(keyName, x.Interface(), reflect.Indirect(addrVal))
-			if err != nil {
+			input := x.Interface()
+			if d.cachedDecodeHook != nil {
+				var err error
+				input, err = d.cachedDecodeHook(x, reflect.Indirect(addrVal))
+				if err != nil {
+					return newDecodeError(keyName, err)
+				}
+				inputVal := reflect.Indirect(reflect.ValueOf(input))
+				if !squash && vElemType.Kind() == reflect.Interface &&
+					(!inputVal.IsValid() || (inputVal.Kind() != reflect.Struct && inputVal.Kind() != reflect.Map)) {
+					mapped := reflect.New(vElemType).Elem()
+					if err := d.decodeWithHook(keyName, input, mapped, false); err != nil {
+						return err
+					}
+					valMap.SetMapIndex(reflect.ValueOf(keyName), mapped)
+					continue
+				}
+			}
+			if err := d.decodeWithHook(keyName, input, reflect.Indirect(addrVal), false); err != nil {
 				return err
 			}
 
