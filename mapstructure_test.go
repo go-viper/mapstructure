@@ -3084,6 +3084,31 @@ func TestDecode_StructTaggedWithOmitzero_DropZeroValues(t *testing.T) {
 	}
 }
 
+func TestDecode_StructTaggedWithOmitzero_KeepNonNilPointers(t *testing.T) {
+	t.Parallel()
+
+	type Child struct {
+		Count int `mapstructure:"count"`
+	}
+
+	var items []string
+	input := struct {
+		Child   *Child    `mapstructure:"child,omitzero"`
+		Items   *[]string `mapstructure:"items,omitzero"`
+		Missing *Child    `mapstructure:"missing,omitzero"`
+	}{Child: &Child{}, Items: &items}
+
+	var actual map[string]any
+	if err := Decode(input, &actual); err != nil {
+		t.Fatal(err)
+	}
+
+	expected := map[string]any{"child": map[string]any{"count": 0}, "items": []string(nil)}
+	if !reflect.DeepEqual(actual, expected) {
+		t.Fatalf("Decode() expected: %#v, got: %#v", expected, actual)
+	}
+}
+
 func TestDecode_mapToStruct(t *testing.T) {
 	type Target struct {
 		String    string
