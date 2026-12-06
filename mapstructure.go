@@ -886,7 +886,7 @@ func (d *Decoder) decodeUint(name string, data any, val reflect.Value) error {
 		}
 	case dataType.PkgPath() == "encoding/json" && dataType.Name() == "Number":
 		jn := data.(json.Number)
-		i, err := strconv.ParseUint(string(jn), 0, 64)
+		i, err := strconv.ParseUint(string(jn), 0, val.Type().Bits())
 		if err != nil {
 			return newDecodeError(name, &ParseError{
 				Expected: val,
