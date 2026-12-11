@@ -1089,7 +1089,7 @@ func (d *Decoder) decodeMapFromMap(name string, dataVal reflect.Value, val refle
 	if dataVal.Len() == 0 {
 		if dataVal.IsNil() {
 			if !val.IsNil() {
-				val.Set(dataVal)
+				val.Set(reflect.Zero(valType))
 			}
 		} else {
 			// Set to empty allocated value
