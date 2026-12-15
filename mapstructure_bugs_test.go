@@ -776,9 +776,32 @@ func TestDecode_NumericOverflow(t *testing.T) {
 				t.Fatalf("expected an overflow error, got nil")
 			}
 
+			// Field errors are collected into an aggregate error that implements
+			// Unwrap() []error. Take the aggregate explicitly and inspect its
+			// single child: errors.As only descends into Unwrap() []error from
+			// Go 1.20 on, while go.mod and CI still support Go 1.18 and 1.19.
+			var joinedErr interface{ Unwrap() []error }
+			if !errors.As(err, &joinedErr) {
+				t.Fatalf("expected an aggregate error, got %T: %v", err, err)
+			}
+
+			errs := joinedErr.Unwrap()
+			if len(errs) != 1 {
+				t.Fatalf("expected exactly one field error, got %d: %v", len(errs), err)
+			}
+
 			var parseErr *ParseError
-			if !errors.As(err, &parseErr) {
-				t.Fatalf("expected a ParseError, got %T: %v", err, err)
+			if !errors.As(errs[0], &parseErr) {
+				t.Fatalf("expected a ParseError, got %T: %v", errs[0], errs[0])
+			}
+
+			// The error must still point at the offending field.
+			var decodeErr *DecodeError
+			if !errors.As(errs[0], &decodeErr) {
+				t.Fatalf("expected a DecodeError, got %T: %v", errs[0], errs[0])
+			}
+			if decodeErr.Name() != "V" {
+				t.Fatalf("expected field name %q, got %q", "V", decodeErr.Name())
 			}
 		})
 	}
