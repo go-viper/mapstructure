@@ -1009,6 +1009,23 @@ func (d *Decoder) decodeBool(name string, data any, val reflect.Value) error {
 	return nil
 }
 
+// overflowsFloat32 reports whether storing f in val overflows the float32
+// range. Only a conversion that actually reaches infinity overflows: a finite f
+// above math.MaxFloat32 that still rounds down to it does fit.
+//
+// reflect.Value.OverflowFloat cannot be used here because it compares f against
+// math.MaxFloat32 exactly. That rejects 3.4028235e+38, the shortest float32 form
+// of math.MaxFloat32 which encoding/json and strconv.ParseFloat(s, 32) accept,
+// because it is above the bound once parsed as a float64.
+//
+// Destinations that are not float32 and non-finite f, which is stored unchanged,
+// never overflow.
+func overflowsFloat32(val reflect.Value, f float64) bool {
+	return val.Kind() == reflect.Float32 &&
+		!math.IsInf(f, 0) &&
+		math.IsInf(float64(float32(f)), 0)
+}
+
 func (d *Decoder) decodeFloat(name string, data any, val reflect.Value) error {
 	dataVal := reflect.Indirect(reflect.ValueOf(data))
 	dataKind := getKind(dataVal)
@@ -1037,7 +1054,7 @@ func (d *Decoder) decodeFloat(name string, data any, val reflect.Value) error {
 		val.SetFloat(f)
 	case dataKind == reflect.Float32:
 		f := dataVal.Float()
-		if val.OverflowFloat(f) {
+		if overflowsFloat32(val, f) {
 			return newDecodeError(name, &ParseError{
 				Expected: val,
 				Value:    data,
@@ -1077,7 +1094,7 @@ func (d *Decoder) decodeFloat(name string, data any, val reflect.Value) error {
 				Err:      err,
 			})
 		}
-		if val.OverflowFloat(f) {
+		if overflowsFloat32(val, f) {
 			return newDecodeError(name, &ParseError{
 				Expected: val,
 				Value:    data,
