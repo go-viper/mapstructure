@@ -5,6 +5,7 @@ import (
 	"errors"
 	"math"
 	"reflect"
+	"strconv"
 	"testing"
 	"time"
 )
@@ -853,5 +854,171 @@ func TestDecode_WeakNegativeToUintStillWraps(t *testing.T) {
 
 	if out.V != math.MaxUint64 {
 		t.Fatalf("expected: %#v, got: %#v", uint64(math.MaxUint64), out.V)
+	}
+}
+
+// float32Alias is a named float32 type; decoding must treat it like a float32.
+type float32Alias float32
+
+// GH-230: a finite float64 that rounds to a finite float32 must not be
+// reported as an overflow. 3.4028235e+38 is the shortest float32 form of
+// math.MaxFloat32; parsed as a float64 it is slightly above math.MaxFloat32
+// and still rounds down to it, so a float32 that is written out and read back
+// has to keep decoding.
+func TestDecode_Float32RoundsToMaxFloat32(t *testing.T) {
+	t.Parallel()
+
+	maxText := strconv.FormatFloat(math.MaxFloat32, 'g', -1, 32)
+	f64, err := strconv.ParseFloat(maxText, 64)
+	if err != nil {
+		t.Fatalf("cannot parse %q: %v", maxText, err)
+	}
+
+	// Guard the premise of this test: the float64 value is above the float32
+	// bound, so only rounding keeps it in range.
+	if f64 <= float64(math.MaxFloat32) {
+		t.Fatalf("%q is not above math.MaxFloat32 as a float64: %v", maxText, f64)
+	}
+
+	var jsonMap map[string]any
+	if err := json.Unmarshal([]byte(`{"V":`+maxText+`}`), &jsonMap); err != nil {
+		t.Fatalf("cannot unmarshal %q: %v", maxText, err)
+	}
+	if _, ok := jsonMap["V"].(float64); !ok {
+		t.Fatalf("expected the json map value to be a float64, got %T", jsonMap["V"])
+	}
+
+	tests := []struct {
+		name  string
+		input any
+		want  float32
+	}{
+		{"float64 max float32 text", f64, math.MaxFloat32},
+		{"float64 negative max float32 text", -f64, -math.MaxFloat32},
+		{"json map value", jsonMap["V"], math.MaxFloat32},
+		{"json.Number max float32 text", json.Number(maxText), math.MaxFloat32},
+		{"json.Number negative max float32 text", json.Number("-" + maxText), -math.MaxFloat32},
+		{"float64 next after max float32", math.Nextafter(float64(math.MaxFloat32), math.Inf(1)), math.MaxFloat32},
+		{"float64 that rounds to zero", 1e-50, 0},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var out struct{ V float32 }
+
+			if err := Decode(map[string]any{"V": tt.input}, &out); err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+
+			if got, want := math.Float32bits(out.V), math.Float32bits(tt.want); got != want {
+				t.Fatalf("expected bits %#08x (%v), got %#08x (%v)", want, tt.want, got, out.V)
+			}
+		})
+	}
+
+	t.Run("named float32 field", func(t *testing.T) {
+		var out struct{ V float32Alias }
+
+		if err := Decode(map[string]any{"V": f64}, &out); err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+
+		if got := float32(out.V); got != math.MaxFloat32 {
+			t.Fatalf("expected %v, got %v", float32(math.MaxFloat32), got)
+		}
+	})
+
+	t.Run("float64 field", func(t *testing.T) {
+		var out struct{ V float64 }
+
+		if err := Decode(map[string]any{"V": 1e300}, &out); err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+
+		if out.V != 1e300 {
+			t.Fatalf("expected %v, got %v", 1e300, out.V)
+		}
+	})
+}
+
+// GH-230: a finite value that does reach infinity as a float32 is still an
+// overflow, on both the float input and the json.Number input.
+func TestDecode_Float32TrueOverflowStillFails(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name  string
+		input any
+	}{
+		{"float64 1e300", 1e300},
+		{"float64 -1e300", -1e300},
+		{"json.Number 1e300", json.Number("1e300")},
+		{"float64 immediately above the rounding boundary", float64(math.MaxFloat32) + math.Ldexp(1, 104)},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var out struct{ V float32 }
+
+			err := Decode(map[string]any{"V": tt.input}, &out)
+			if err == nil {
+				t.Fatalf("expected an overflow error, got nil (V=%v)", out.V)
+			}
+
+			// Same Go 1.18/1.19 compatible access as TestDecode_NumericOverflow:
+			// errors.As only descends into Unwrap() []error from Go 1.20 on.
+			var joinedErr interface{ Unwrap() []error }
+			if !errors.As(err, &joinedErr) {
+				t.Fatalf("expected an aggregate error, got %T: %v", err, err)
+			}
+
+			errs := joinedErr.Unwrap()
+			if len(errs) != 1 {
+				t.Fatalf("expected exactly one field error, got %d: %v", len(errs), err)
+			}
+
+			var parseErr *ParseError
+			if !errors.As(errs[0], &parseErr) {
+				t.Fatalf("expected a ParseError, got %T: %v", errs[0], errs[0])
+			}
+
+			var decodeErr *DecodeError
+			if !errors.As(errs[0], &decodeErr) {
+				t.Fatalf("expected a DecodeError, got %T: %v", errs[0], errs[0])
+			}
+			if decodeErr.Name() != "V" {
+				t.Fatalf("expected field name %q, got %q", "V", decodeErr.Name())
+			}
+		})
+	}
+}
+
+// GH-230: non-finite inputs are not overflows. They keep decoding unchanged;
+// the overflow checks only apply to finite values.
+func TestDecode_Float32NonFiniteUnchanged(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name  string
+		input float64
+		check func(float32) bool
+	}{
+		{"positive infinity", math.Inf(1), func(f float32) bool { return math.IsInf(float64(f), 1) }},
+		{"negative infinity", math.Inf(-1), func(f float32) bool { return math.IsInf(float64(f), -1) }},
+		{"not a number", math.NaN(), func(f float32) bool { return math.IsNaN(float64(f)) }},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var out struct{ V float32 }
+
+			if err := Decode(map[string]any{"V": tt.input}, &out); err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+
+			if !tt.check(out.V) {
+				t.Fatalf("expected %v to be preserved, got %v", tt.input, out.V)
+			}
+		})
 	}
 }
