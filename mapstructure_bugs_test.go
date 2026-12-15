@@ -1,6 +1,9 @@
 package mapstructure
 
 import (
+	"encoding/json"
+	"errors"
+	"math"
 	"reflect"
 	"testing"
 	"time"
@@ -744,4 +747,88 @@ func TestDecodeToMapWithMultipleIndirection(t *testing.T) {
 			t.Fatalf("expected: %#v, got: %#v", expected, actual)
 		}
 	})
+}
+
+// GH-229: numeric inputs that do not fit the destination field must be
+// rejected instead of silently wrapping or saturating.
+func TestDecode_NumericOverflow(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name   string
+		input  any
+		target any
+	}{
+		{"int 300 into int8", 300, &struct{ V int8 }{}},
+		{"uint64 300 into uint8", uint64(300), &struct{ V uint8 }{}},
+		{"uint64 MaxUint64 into int", uint64(math.MaxUint64), &struct{ V int }{}},
+		{"float64 70000.5 into int16", 70000.5, &struct{ V int16 }{}},
+		{"float64 1e30 into int", 1e30, &struct{ V int }{}},
+		{"float64 1e300 into float32", 1e300, &struct{ V float32 }{}},
+		{"json.Number 300 into int8", json.Number("300"), &struct{ V int8 }{}},
+		{"int8 -1 into uint8", int8(-1), &struct{ V uint8 }{}},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			err := Decode(map[string]any{"v": tt.input}, tt.target)
+			if err == nil {
+				t.Fatalf("expected an overflow error, got nil")
+			}
+
+			var parseErr *ParseError
+			if !errors.As(err, &parseErr) {
+				t.Fatalf("expected a ParseError, got %T: %v", err, err)
+			}
+		})
+	}
+}
+
+// GH-229: values that do fit must keep decoding as before.
+func TestDecode_NumericOverflowFits(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name     string
+		input    any
+		target   any
+		expected any
+	}{
+		{"int 127 into int8", 127, &struct{ V int8 }{}, int8(127)},
+		{"int -128 into int8", -128, &struct{ V int8 }{}, int8(-128)},
+		{"uint64 255 into uint8", uint64(255), &struct{ V uint8 }{}, uint8(255)},
+		{"int64 MaxInt64 into int64", int64(math.MaxInt64), &struct{ V int64 }{}, int64(math.MaxInt64)},
+		{"float64 1e38 into float32", 1e38, &struct{ V float32 }{}, float32(1e38)},
+		{"float64 123.0 into int", 123.0, &struct{ V int }{}, 123},
+		{"json.Number 127 into int8", json.Number("127"), &struct{ V int8 }{}, int8(127)},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if err := Decode(map[string]any{"v": tt.input}, tt.target); err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+
+			got := reflect.ValueOf(tt.target).Elem().Field(0).Interface()
+			if !reflect.DeepEqual(got, tt.expected) {
+				t.Fatalf("expected: %#v, got: %#v", tt.expected, got)
+			}
+		})
+	}
+}
+
+// GH-229: WeaklyTypedInput documents that negative numbers are converted to
+// overflowed uint values, so that conversion must keep working.
+func TestDecode_WeakNegativeToUintStillWraps(t *testing.T) {
+	t.Parallel()
+
+	var out struct{ V uint64 }
+
+	if err := WeakDecode(map[string]any{"v": -1}, &out); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+
+	if out.V != math.MaxUint64 {
+		t.Fatalf("expected: %#v, got: %#v", uint64(math.MaxUint64), out.V)
+	}
 }
