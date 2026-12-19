@@ -1086,19 +1086,13 @@ func (d *Decoder) decodeFloat(name string, data any, val reflect.Value) error {
 		}
 	case dataType.PkgPath() == "encoding/json" && dataType.Name() == "Number":
 		jn := data.(json.Number)
-		f, err := jn.Float64()
+		// Parse at the destination width to avoid double rounding near float32 overflow.
+		f, err := strconv.ParseFloat(jn.String(), val.Type().Bits())
 		if err != nil {
 			return newDecodeError(name, &ParseError{
 				Expected: val,
 				Value:    data,
 				Err:      err,
-			})
-		}
-		if overflowsFloat32(val, f) {
-			return newDecodeError(name, &ParseError{
-				Expected: val,
-				Value:    data,
-				Err:      fmt.Errorf("%v overflows %s", f, val.Type()),
 			})
 		}
 		val.SetFloat(f)

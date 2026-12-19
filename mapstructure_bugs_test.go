@@ -888,6 +888,10 @@ func TestDecode_Float32RoundsToMaxFloat32(t *testing.T) {
 		t.Fatalf("expected the json map value to be a float64, got %T", jsonMap["V"])
 	}
 
+	// Parsing this integer as float64 rounds it up to the float32 overflow
+	// midpoint, even though it is one less than the midpoint.
+	const belowMidpoint = "340282356779733661637539395458142568447"
+
 	tests := []struct {
 		name  string
 		input any
@@ -898,13 +902,15 @@ func TestDecode_Float32RoundsToMaxFloat32(t *testing.T) {
 		{"json map value", jsonMap["V"], math.MaxFloat32},
 		{"json.Number max float32 text", json.Number(maxText), math.MaxFloat32},
 		{"json.Number negative max float32 text", json.Number("-" + maxText), -math.MaxFloat32},
+		{"json.Number just inside positive midpoint", json.Number(belowMidpoint), math.MaxFloat32},
+		{"json.Number just inside negative midpoint", json.Number("-" + belowMidpoint), -math.MaxFloat32},
 		{"float64 next after max float32", math.Nextafter(float64(math.MaxFloat32), math.Inf(1)), math.MaxFloat32},
 		{"float64 that rounds to zero", 1e-50, 0},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			var out struct{ V float32 }
+			out := struct{ V float32 }{V: 7}
 
 			if err := Decode(map[string]any{"V": tt.input}, &out); err != nil {
 				t.Fatalf("unexpected error: %v", err)
@@ -946,6 +952,8 @@ func TestDecode_Float32RoundsToMaxFloat32(t *testing.T) {
 func TestDecode_Float32TrueOverflowStillFails(t *testing.T) {
 	t.Parallel()
 
+	const midpoint = "340282356779733661637539395458142568448"
+
 	tests := []struct {
 		name  string
 		input any
@@ -953,16 +961,21 @@ func TestDecode_Float32TrueOverflowStillFails(t *testing.T) {
 		{"float64 1e300", 1e300},
 		{"float64 -1e300", -1e300},
 		{"json.Number 1e300", json.Number("1e300")},
+		{"json.Number at positive midpoint", json.Number(midpoint)},
+		{"json.Number at negative midpoint", json.Number("-" + midpoint)},
 		{"float64 immediately above the rounding boundary", float64(math.MaxFloat32) + math.Ldexp(1, 104)},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			var out struct{ V float32 }
+			out := struct{ V float32 }{V: 7}
 
 			err := Decode(map[string]any{"V": tt.input}, &out)
 			if err == nil {
 				t.Fatalf("expected an overflow error, got nil (V=%v)", out.V)
+			}
+			if out.V != 7 {
+				t.Fatalf("expected V to remain 7, got %v", out.V)
 			}
 
 			// Same Go 1.18/1.19 compatible access as TestDecode_NumericOverflow:
