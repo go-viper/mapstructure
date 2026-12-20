@@ -176,6 +176,28 @@ func TestComposeDecodeHookFunc_kinds(t *testing.T) {
 	}
 }
 
+func BenchmarkOrComposeDecodeHookFuncFailures(b *testing.B) {
+	err := errors.New("value is not a valid duration")
+	fail := func(reflect.Value, reflect.Value) (any, error) { return nil, err }
+	for _, count := range []int{1, 4, 16} {
+		b.Run(fmt.Sprint(count), func(b *testing.B) {
+			hooks := make([]DecodeHookFunc, count)
+			for i := range hooks {
+				hooks[i] = fail
+			}
+			decode := cachedDecodeHook(OrComposeDecodeHookFunc(hooks...))
+			from, to := reflect.ValueOf("invalid"), reflect.ValueOf(time.Duration(0))
+			b.ReportAllocs()
+			b.ResetTimer()
+			for i := 0; i < b.N; i++ {
+				if _, err := decode(from, to); err == nil {
+					b.Fatal("expected an error")
+				}
+			}
+		})
+	}
+}
+
 func TestOrComposeDecodeHookFunc(t *testing.T) {
 	f1 := func(
 		f reflect.Kind,
