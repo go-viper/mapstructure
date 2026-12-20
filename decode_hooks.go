@@ -143,21 +143,22 @@ func OrComposeDecodeHookFunc(ff ...DecodeHookFunc) DecodeHookFunc {
 		cached = append(cached, cachedDecodeHook(f))
 	}
 	return func(a, b reflect.Value) (any, error) {
-		var allErrs string
+		var allErrs strings.Builder
 		var out any
 		var err error
 
 		for _, c := range cached {
 			out, err = c(a, b)
 			if err != nil {
-				allErrs += err.Error() + "\n"
+				allErrs.WriteString(err.Error())
+				allErrs.WriteByte('\n')
 				continue
 			}
 
 			return out, nil
 		}
 
-		return nil, errors.New(allErrs)
+		return nil, errors.New(allErrs.String())
 	}
 }
 
