@@ -201,6 +201,7 @@ package mapstructure
 import (
 	"encoding/json"
 	"fmt"
+	"math"
 	"reflect"
 	"sort"
 	"strconv"
@@ -788,11 +789,35 @@ func (d *Decoder) decodeInt(name string, data any, val reflect.Value) error {
 
 	switch {
 	case dataKind == reflect.Int:
-		val.SetInt(dataVal.Int())
+		i := dataVal.Int()
+		if val.OverflowInt(i) {
+			return newDecodeError(name, &ParseError{
+				Expected: val,
+				Value:    data,
+				Err:      fmt.Errorf("%d overflows %s", i, val.Type()),
+			})
+		}
+		val.SetInt(i)
 	case dataKind == reflect.Uint:
-		val.SetInt(int64(dataVal.Uint()))
+		u := dataVal.Uint()
+		if u > math.MaxInt64 || val.OverflowInt(int64(u)) {
+			return newDecodeError(name, &ParseError{
+				Expected: val,
+				Value:    data,
+				Err:      fmt.Errorf("%d overflows %s", u, val.Type()),
+			})
+		}
+		val.SetInt(int64(u))
 	case dataKind == reflect.Float32:
-		val.SetInt(int64(dataVal.Float()))
+		f := dataVal.Float()
+		if f >= math.MaxInt64 || f < math.MinInt64 || val.OverflowInt(int64(f)) {
+			return newDecodeError(name, &ParseError{
+				Expected: val,
+				Value:    data,
+				Err:      fmt.Errorf("%v overflows %s", f, val.Type()),
+			})
+		}
+		val.SetInt(int64(f))
 	case dataKind == reflect.Bool && d.config.WeaklyTypedInput:
 		if dataVal.Bool() {
 			val.SetInt(1)
@@ -825,6 +850,13 @@ func (d *Decoder) decodeInt(name string, data any, val reflect.Value) error {
 				Err:      err,
 			})
 		}
+		if val.OverflowInt(i) {
+			return newDecodeError(name, &ParseError{
+				Expected: val,
+				Value:    data,
+				Err:      fmt.Errorf("%d overflows %s", i, val.Type()),
+			})
+		}
 		val.SetInt(i)
 	default:
 		return newDecodeError(name, &UnconvertibleTypeError{
@@ -851,19 +883,48 @@ func (d *Decoder) decodeUint(name string, data any, val reflect.Value) error {
 				Err:      fmt.Errorf("%d overflows uint", i),
 			})
 		}
-		val.SetUint(uint64(i))
-	case dataKind == reflect.Uint:
-		val.SetUint(dataVal.Uint())
-	case dataKind == reflect.Float32:
-		f := dataVal.Float()
-		if f < 0 && !d.config.WeaklyTypedInput {
+		u := uint64(i)
+		// Negative numbers are deliberately converted to overflowed uint values
+		// when WeaklyTypedInput is set; only positive values are checked.
+		if i >= 0 && val.OverflowUint(u) {
 			return newDecodeError(name, &ParseError{
 				Expected: val,
 				Value:    data,
-				Err:      fmt.Errorf("%f overflows uint", f),
+				Err:      fmt.Errorf("%d overflows %s", i, val.Type()),
 			})
 		}
-		val.SetUint(uint64(f))
+		val.SetUint(u)
+	case dataKind == reflect.Uint:
+		u := dataVal.Uint()
+		if val.OverflowUint(u) {
+			return newDecodeError(name, &ParseError{
+				Expected: val,
+				Value:    data,
+				Err:      fmt.Errorf("%d overflows %s", u, val.Type()),
+			})
+		}
+		val.SetUint(u)
+	case dataKind == reflect.Float32:
+		f := dataVal.Float()
+		if f < 0 {
+			if !d.config.WeaklyTypedInput {
+				return newDecodeError(name, &ParseError{
+					Expected: val,
+					Value:    data,
+					Err:      fmt.Errorf("%f overflows uint", f),
+				})
+			}
+			// See the note in the reflect.Int case above.
+			val.SetUint(uint64(f))
+		} else if f >= math.MaxUint64 || val.OverflowUint(uint64(f)) {
+			return newDecodeError(name, &ParseError{
+				Expected: val,
+				Value:    data,
+				Err:      fmt.Errorf("%v overflows %s", f, val.Type()),
+			})
+		} else {
+			val.SetUint(uint64(f))
+		}
 	case dataKind == reflect.Bool && d.config.WeaklyTypedInput:
 		if dataVal.Bool() {
 			val.SetUint(1)
@@ -894,6 +955,13 @@ func (d *Decoder) decodeUint(name string, data any, val reflect.Value) error {
 				Expected: val,
 				Value:    data,
 				Err:      wrapStrconvNumError(err),
+			})
+		}
+		if val.OverflowUint(i) {
+			return newDecodeError(name, &ParseError{
+				Expected: val,
+				Value:    data,
+				Err:      fmt.Errorf("%d overflows %s", i, val.Type()),
 			})
 		}
 		val.SetUint(i)
@@ -943,6 +1011,23 @@ func (d *Decoder) decodeBool(name string, data any, val reflect.Value) error {
 	return nil
 }
 
+// overflowsFloat32 reports whether storing f in val overflows the float32
+// range. Only a conversion that actually reaches infinity overflows: a finite f
+// above math.MaxFloat32 that still rounds down to it does fit.
+//
+// reflect.Value.OverflowFloat cannot be used here because it compares f against
+// math.MaxFloat32 exactly. That rejects 3.4028235e+38, the shortest float32 form
+// of math.MaxFloat32 which encoding/json and strconv.ParseFloat(s, 32) accept,
+// because it is above the bound once parsed as a float64.
+//
+// Destinations that are not float32 and non-finite f, which is stored unchanged,
+// never overflow.
+func overflowsFloat32(val reflect.Value, f float64) bool {
+	return val.Kind() == reflect.Float32 &&
+		!math.IsInf(f, 0) &&
+		math.IsInf(float64(float32(f)), 0)
+}
+
 func (d *Decoder) decodeFloat(name string, data any, val reflect.Value) error {
 	dataVal := reflect.Indirect(reflect.ValueOf(data))
 	dataKind := getKind(dataVal)
@@ -950,11 +1035,35 @@ func (d *Decoder) decodeFloat(name string, data any, val reflect.Value) error {
 
 	switch {
 	case dataKind == reflect.Int:
-		val.SetFloat(float64(dataVal.Int()))
+		f := float64(dataVal.Int())
+		if val.OverflowFloat(f) {
+			return newDecodeError(name, &ParseError{
+				Expected: val,
+				Value:    data,
+				Err:      fmt.Errorf("%d overflows %s", dataVal.Int(), val.Type()),
+			})
+		}
+		val.SetFloat(f)
 	case dataKind == reflect.Uint:
-		val.SetFloat(float64(dataVal.Uint()))
+		f := float64(dataVal.Uint())
+		if val.OverflowFloat(f) {
+			return newDecodeError(name, &ParseError{
+				Expected: val,
+				Value:    data,
+				Err:      fmt.Errorf("%d overflows %s", dataVal.Uint(), val.Type()),
+			})
+		}
+		val.SetFloat(f)
 	case dataKind == reflect.Float32:
-		val.SetFloat(dataVal.Float())
+		f := dataVal.Float()
+		if overflowsFloat32(val, f) {
+			return newDecodeError(name, &ParseError{
+				Expected: val,
+				Value:    data,
+				Err:      fmt.Errorf("%v overflows %s", f, val.Type()),
+			})
+		}
+		val.SetFloat(f)
 	case dataKind == reflect.Bool && d.config.WeaklyTypedInput:
 		if dataVal.Bool() {
 			val.SetFloat(1)
@@ -979,7 +1088,8 @@ func (d *Decoder) decodeFloat(name string, data any, val reflect.Value) error {
 		}
 	case dataType.PkgPath() == "encoding/json" && dataType.Name() == "Number":
 		jn := dataVal.Interface().(json.Number)
-		i, err := jn.Float64()
+		// Parse at the destination width to avoid double rounding near float32 overflow.
+		f, err := strconv.ParseFloat(jn.String(), val.Type().Bits())
 		if err != nil {
 			return newDecodeError(name, &ParseError{
 				Expected: val,
@@ -987,7 +1097,7 @@ func (d *Decoder) decodeFloat(name string, data any, val reflect.Value) error {
 				Err:      err,
 			})
 		}
-		val.SetFloat(i)
+		val.SetFloat(f)
 	default:
 		return newDecodeError(name, &UnconvertibleTypeError{
 			Expected: val,
