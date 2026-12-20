@@ -305,6 +305,16 @@ type TypeConversionResult struct {
 	MapToArray         [1]any
 }
 
+func TestDecodeJSONNumberIntoUint8(t *testing.T) {
+	var value uint8
+	if err := Decode(json.Number("255"), &value); err != nil || value != 255 {
+		t.Fatalf("Decode(255) = %d, %v", value, err)
+	}
+	if err := Decode(json.Number("256"), &value); err == nil {
+		t.Fatalf("Decode(256) = %d, want overflow error", value)
+	}
+}
+
 func TestBasicTypes(t *testing.T) {
 	t.Parallel()
 
