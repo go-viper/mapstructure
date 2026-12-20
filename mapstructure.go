@@ -478,7 +478,7 @@ func WeakDecodeMetadata(input any, output any, metadata *Metadata) error {
 // again.
 func NewDecoder(config *DecoderConfig) (*Decoder, error) {
 	val := reflect.ValueOf(config.Result)
-	if val.Kind() != reflect.Ptr {
+	if val.Kind() != reflect.Pointer {
 		return nil, errors.New("result must be a pointer")
 	}
 
@@ -549,7 +549,7 @@ func isNil(input any) bool {
 		return true
 	}
 	val := reflect.ValueOf(input)
-	return val.Kind() == reflect.Ptr && val.IsNil()
+	return val.Kind() == reflect.Pointer && val.IsNil()
 }
 
 // Decodes an unknown data type into a specific reflection value.
@@ -646,7 +646,7 @@ func (d *Decoder) decode(name string, input any, outVal reflect.Value) error {
 			err = d.decodeStruct(name, input, outVal)
 		case reflect.Map:
 			err = d.decodeMap(name, input, outVal)
-		case reflect.Ptr:
+		case reflect.Pointer:
 			addMetaKey, err = d.decodePtr(name, input, outVal)
 		case reflect.Slice:
 			err = d.decodeSlice(name, input, outVal)
@@ -708,7 +708,7 @@ func (d *Decoder) decodeBasic(name string, data any, val reflect.Value) error {
 	// If the input data is a pointer, and the assigned type is the dereference
 	// of that exact pointer, then indirect it so that we can assign it.
 	// Example: *string to string
-	if dataVal.Kind() == reflect.Ptr && dataVal.Type().Elem() == val.Type() {
+	if dataVal.Kind() == reflect.Pointer && dataVal.Type().Elem() == val.Type() {
 		dataVal = reflect.Indirect(dataVal)
 	}
 
@@ -1196,7 +1196,7 @@ func (d *Decoder) decodeMapFromStruct(name string, dataVal reflect.Value, val re
 			squash = squash || strings.Contains(tagValue[index+1:], d.config.SquashTagOption)
 			if squash {
 				// When squashing, the embedded type can be a pointer to a struct.
-				if v.Kind() == reflect.Ptr && v.Elem().Kind() == reflect.Struct {
+				if v.Kind() == reflect.Pointer && v.Elem().Kind() == reflect.Struct {
 					v = v.Elem()
 				}
 
@@ -1329,7 +1329,7 @@ func (d *Decoder) decodePtr(name string, data any, val reflect.Value) (bool, err
 			reflect.Func,
 			reflect.Interface,
 			reflect.Map,
-			reflect.Ptr,
+			reflect.Pointer,
 			reflect.Slice:
 			isNil = v.IsNil()
 		}
@@ -1603,7 +1603,7 @@ func (d *Decoder) decodeStructFromMap(name string, dataVal, val reflect.Value) e
 		for i := 0; i < structType.NumField(); i++ {
 			fieldType := structType.Field(i)
 			fieldVal := structVal.Field(i)
-			if fieldVal.Kind() == reflect.Ptr && fieldVal.Elem().Kind() == reflect.Struct {
+			if fieldVal.Kind() == reflect.Pointer && fieldVal.Elem().Kind() == reflect.Struct {
 				// Handle embedded struct pointers as embedded structs.
 				fieldVal = fieldVal.Elem()
 			}
@@ -1637,7 +1637,7 @@ func (d *Decoder) decodeStructFromMap(name string, dataVal, val reflect.Value) e
 					if !fieldVal.IsNil() {
 						structs = append(structs, fieldVal.Elem().Elem())
 					}
-				case reflect.Ptr:
+				case reflect.Pointer:
 					if fieldVal.Type().Elem().Kind() == reflect.Struct {
 						if fieldVal.IsNil() {
 							if !fieldVal.CanSet() {
@@ -1713,7 +1713,7 @@ func (d *Decoder) decodeStructFromMap(name string, dataVal, val reflect.Value) e
 			if !rawMapVal.IsValid() {
 				// There was no matching key in the map for the value in
 				// the struct. Remember it for potential errors and metadata.
-				if !(d.config.AllowUnsetPointer && fieldValue.Kind() == reflect.Ptr) {
+				if !(d.config.AllowUnsetPointer && fieldValue.Kind() == reflect.Pointer) {
 					targetValKeysUnused[fieldName] = struct{}{}
 				}
 				continue
@@ -1835,7 +1835,7 @@ func isEmptyValue(v reflect.Value) bool {
 		return v.Uint() == 0
 	case reflect.Float32, reflect.Float64:
 		return v.Float() == 0
-	case reflect.Interface, reflect.Ptr:
+	case reflect.Interface, reflect.Pointer:
 		return v.IsNil()
 	}
 	return false
@@ -1872,7 +1872,7 @@ func isStructTypeConvertibleToMap(typ reflect.Type, checkMapstructureTags bool, 
 }
 
 func dereferencePtrToStructIfNeeded(v reflect.Value, tagName string) reflect.Value {
-	if v.Kind() != reflect.Ptr {
+	if v.Kind() != reflect.Pointer {
 		return v
 	}
 

@@ -3801,7 +3801,7 @@ func TestDecoder_ExpandNilStructPointersHookFunc(t *testing.T) {
 	decodeHook := func(from reflect.Value, to reflect.Value) (any, error) {
 		if from.Kind() == reflect.Map && to.Kind() == reflect.Map {
 			toElem := to.Type().Elem()
-			if toElem.Kind() == reflect.Ptr && toElem.Elem().Kind() == reflect.Struct {
+			if toElem.Kind() == reflect.Pointer && toElem.Elem().Kind() == reflect.Struct {
 				fromRange := from.MapRange()
 				for fromRange.Next() {
 					fromKey := fromRange.Key()
