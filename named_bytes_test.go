@@ -75,3 +75,41 @@ func TestWeakDecodeUnmarshaledRawMessages(t *testing.T) {
 		}
 	})
 }
+
+func TestWeaklyTypedHookNamedBytesToString(t *testing.T) {
+	t.Parallel()
+
+	var input struct {
+		Raw json.RawMessage
+	}
+	if err := json.Unmarshal([]byte(`{"Raw": [1, true]}`), &input); err != nil {
+		t.Fatal(err)
+	}
+
+	type octet byte
+	for _, tt := range []struct {
+		name  string
+		value any
+		want  string
+	}{
+		{"raw message", input.Raw, "[1, true]"},
+		{"named elements", []octet{'a', 'b'}, "ab"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			var result string
+			decoder, err := mapstructure.NewDecoder(&mapstructure.DecoderConfig{
+				Result:     &result,
+				DecodeHook: mapstructure.WeaklyTypedHook,
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := decoder.Decode(tt.value); err != nil {
+				t.Fatal(err)
+			}
+			if result != tt.want {
+				t.Fatalf("decoded %q, want %q", result, tt.want)
+			}
+		})
+	}
+}
