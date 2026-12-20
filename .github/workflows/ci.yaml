@@ -25,6 +25,8 @@ jobs:
             "1.23",
             "1.24",
             "1.25",
+            "1.26",
+            "1.27",
             "stable",
             "oldstable",
           ]
@@ -52,9 +54,9 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@7a3fe6cf4cb3a834922a1244abfce67bcef6a0c5 # v6.2.0
         with:
-          go-version: "1.25"
+          go-version: "1.27"
 
       - name: Lint
-        uses: golangci/golangci-lint-action@1e7e51e771db61008b38414a730f564565cf7c20 # v9.2.0
+        uses: golangci/golangci-lint-action@7ea8a6a1a5d2fe712d3dd4b2c555144a110eb5b6 # v10.0.0
         with:
-          version: v2.6.2
+          version: v2.16.0
