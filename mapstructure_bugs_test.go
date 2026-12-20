@@ -745,3 +745,51 @@ func TestDecodeToMapWithMultipleIndirection(t *testing.T) {
 		}
 	})
 }
+
+func TestDecode_StructHookChangesMapElementType(t *testing.T) {
+	t.Parallel()
+
+	type source struct{ Value int }
+	tests := []struct {
+		name  string
+		value any
+	}{
+		{"slice", []int{14, 21}},
+		{"array", [2]int{14, 21}},
+		{"string", "encoded"},
+		{"integer", 42},
+		{"nil", nil},
+		{"map", map[string]any{"value": 42}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var result map[string]any
+			calls := 0
+			decoder, err := NewDecoder(&DecoderConfig{
+				Result: &result,
+				DecodeHook: func(from, to reflect.Type, data any) (any, error) {
+					if _, ok := data.(*source); ok {
+						calls++
+						return tt.value, nil
+					}
+					return data, nil
+				},
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := decoder.Decode(struct {
+				Field source `mapstructure:"field"`
+			}{Field: source{Value: 42}}); err != nil {
+				t.Fatal(err)
+			}
+			if calls != 1 {
+				t.Fatalf("hook called %d times, want 1", calls)
+			}
+			want := map[string]any{"field": tt.value}
+			if !reflect.DeepEqual(result, want) {
+				t.Fatalf("got %#v, want %#v", result, want)
+			}
+		})
+	}
+}
