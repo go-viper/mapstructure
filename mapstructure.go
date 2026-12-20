@@ -1559,8 +1559,8 @@ func (d *Decoder) decodeStruct(name string, data any, val reflect.Value) error {
 }
 
 func (d *Decoder) decodeStructFromMap(name string, dataVal, val reflect.Value) error {
-	dataValType := dataVal.Type()
-	if kind := dataValType.Key().Kind(); kind != reflect.String && kind != reflect.Interface {
+	keyType := dataVal.Type().Key()
+	if kind := keyType.Kind(); kind != reflect.String && kind != reflect.Interface {
 		return newDecodeError(name,
 			fmt.Errorf("needs a map with string keys, has %q keys", kind))
 	}
@@ -1692,12 +1692,18 @@ func (d *Decoder) decodeStructFromMap(name string, dataVal, val reflect.Value) e
 		}
 
 		rawMapKey := reflect.ValueOf(fieldName)
+		if keyType.Kind() == reflect.String && keyType != rawMapKey.Type() {
+			rawMapKey = rawMapKey.Convert(keyType)
+		}
 		rawMapVal := dataVal.MapIndex(rawMapKey)
 		if !rawMapVal.IsValid() {
 			// Do a slower search by iterating over each key and
 			// doing case-insensitive search.
 			for dataValKey := range dataValKeys {
 				mK, ok := dataValKey.Interface().(string)
+				if !ok && dataValKey.Kind() == reflect.String {
+					mK, ok = dataValKey.String(), true
+				}
 				if !ok {
 					// Not a string key
 					continue

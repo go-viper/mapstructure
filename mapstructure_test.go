@@ -4840,3 +4840,30 @@ func TestUnmarshaler_StructToMap(t *testing.T) {
 		t.Errorf("expected Age 30, got %v", result["Age"])
 	}
 }
+
+func TestDecodeMapWithNamedStringKeys(t *testing.T) {
+	t.Parallel()
+
+	type key string
+	input := map[key]any{"port": 8080, "NAME": "web"}
+	var result struct {
+		Port int `mapstructure:"port"`
+		Name string
+	}
+	decoder, err := NewDecoder(&DecoderConfig{
+		Result:      &result,
+		ErrorUnused: true,
+		MatchName: func(mapKey, fieldName string) bool {
+			return mapKey == "NAME" && fieldName == "Name"
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := decoder.Decode(input); err != nil {
+		t.Fatal(err)
+	}
+	if result.Port != 8080 || result.Name != "web" {
+		t.Fatalf("unexpected result: %+v", result)
+	}
+}
