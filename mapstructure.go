@@ -1138,11 +1138,11 @@ func (d *Decoder) decodeMapFromStruct(name string, dataVal reflect.Value, val re
 
 		// Next get the actual value of this field and verify it is assignable
 		// to the map value.
-		v := dataVal.Field(i)
-		if !v.Type().AssignableTo(valMap.Type().Elem()) {
+		fieldValue := dataVal.Field(i)
+		if !fieldValue.Type().AssignableTo(valMap.Type().Elem()) {
 			return newDecodeError(
 				name+"."+f.Name,
-				fmt.Errorf("cannot assign type %q to map value field of type %q", v.Type(), valMap.Type().Elem()),
+				fmt.Errorf("cannot assign type %q to map value field of type %q", fieldValue.Type(), valMap.Type().Elem()),
 			)
 		}
 
@@ -1154,12 +1154,12 @@ func (d *Decoder) decodeMapFromStruct(name string, dataVal reflect.Value, val re
 		}
 
 		// If Squash is set in the config, we squash the field down.
-		squash := d.config.Squash && v.Kind() == reflect.Struct && f.Anonymous
+		squash := d.config.Squash && fieldValue.Kind() == reflect.Struct && f.Anonymous
 
 		// If Deep is set in the config, set as default value.
 		deep := d.config.Deep
 
-		v = dereferencePtrToStructIfNeeded(v, d.config.TagName)
+		v := dereferencePtrToStructIfNeeded(fieldValue, d.config.TagName)
 
 		// Determine the name of the key in the map
 		if index := strings.Index(tagValue, ","); index != -1 {
@@ -1172,7 +1172,7 @@ func (d *Decoder) decodeMapFromStruct(name string, dataVal reflect.Value, val re
 			}
 
 			// If "omitzero" is specified in the tag, it ignores zero values.
-			if strings.Contains(tagValue[index+1:], "omitzero") && v.IsZero() {
+			if strings.Contains(tagValue[index+1:], "omitzero") && fieldValue.IsZero() {
 				continue
 			}
 
