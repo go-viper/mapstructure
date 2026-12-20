@@ -515,6 +515,24 @@ func TestBasic_interfaceStructNonPtr(t *testing.T) {
 	}
 }
 
+func TestDecodeNilMapIntoDifferentMapType(t *testing.T) {
+	t.Parallel()
+
+	// A JSON null is a typed nil after unmarshalling into a map.
+	var input map[string]any
+	if err := json.Unmarshal([]byte("null"), &input); err != nil {
+		t.Fatal(err)
+	}
+
+	result := map[string]int{"count": 1}
+	if err := Decode(input, &result); err != nil {
+		t.Fatal(err)
+	}
+	if result != nil {
+		t.Fatalf("expected a nil map, got %#v", result)
+	}
+}
+
 func TestDecode_BasicSquash(t *testing.T) {
 	t.Parallel()
 
