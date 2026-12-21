@@ -716,6 +716,51 @@ func TestStringToURLHookFunc(t *testing.T) {
 	}
 
 	suite.Run(t)
+
+	// A url.URL value field (not a pointer) must work too: previously the
+	// hook only matched *url.URL, so decoding into a value field fell
+	// through to struct decoding and failed with
+	// "expected a map or struct, got \"string\"".
+	valueSuite := decodeHookTestSuite[string, url.URL]{
+		fn: StringToURLHookFunc(),
+		ok: []decodeHookTestCase[string, url.URL]{
+			{"https://example.com/path?query=value", *mustParseURL(t, "https://example.com/path?query=value")},
+			{"", url.URL{}},
+		},
+		fail: []decodeHookFailureTestCase[string, url.URL]{
+			{"://invalid"},
+		},
+	}
+
+	valueSuite.Run(t)
+
+	var result struct {
+		URL url.URL
+	}
+	decoder, err := NewDecoder(&DecoderConfig{
+		DecodeHook: StringToURLHookFunc(),
+		Result:     &result,
+	})
+	if err != nil {
+		t.Fatalf("unexpected error: %s", err)
+	}
+	if err := decoder.Decode(map[string]any{"URL": "https://example.com/path"}); err != nil {
+		t.Fatalf("unexpected error: %s", err)
+	}
+	if result.URL.String() != "https://example.com/path" {
+		t.Fatalf("expected https://example.com/path, got %s", result.URL.String())
+	}
+}
+
+func mustParseURL(t *testing.T, raw string) *url.URL {
+	t.Helper()
+
+	u, err := url.Parse(raw)
+	if err != nil {
+		t.Fatalf("unexpected error: %s", err)
+	}
+
+	return u
 }
 
 func TestStringToTimeHookFunc(t *testing.T) {
