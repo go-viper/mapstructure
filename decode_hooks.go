@@ -251,7 +251,7 @@ func StringToTimeLocationHookFunc() DecodeHookFunc {
 }
 
 // StringToURLHookFunc returns a DecodeHookFunc that converts
-// strings to *url.URL.
+// strings to url.URL or *url.URL.
 func StringToURLHookFunc() DecodeHookFunc {
 	return func(
 		f reflect.Type,
@@ -261,12 +261,18 @@ func StringToURLHookFunc() DecodeHookFunc {
 		if f.Kind() != reflect.String {
 			return data, nil
 		}
-		if t != reflect.TypeOf(&url.URL{}) {
+		if t != reflect.TypeOf(url.URL{}) && t != reflect.TypeOf(&url.URL{}) {
 			return data, nil
 		}
 
 		// Convert it by parsing
 		u, err := url.Parse(reflect.ValueOf(data).String())
+		if t.Kind() == reflect.Struct {
+			if u == nil {
+				return url.URL{}, wrapUrlError(err)
+			}
+			return *u, wrapUrlError(err)
+		}
 
 		return u, wrapUrlError(err)
 	}
