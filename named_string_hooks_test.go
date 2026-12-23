@@ -65,6 +65,8 @@ func TestDecodeNamedStringToStructuredTypes(t *testing.T) {
 		input namedString
 		want  any
 	}{
+		{"string slice", StringToSliceHookFunc(","), "a,b", []string{"a", "b"}},
+		{"empty string slice", StringToSliceHookFunc(","), "", []string{}},
 		{"slice", StringToSliceHookFunc(","), "a,b", []namedString{"a", "b"}},
 		{"empty slice", StringToSliceHookFunc(","), "", []namedString{}},
 		{"IP network", StringToIPNetHookFunc(), "192.0.2.0/24", net.IPNet{IP: net.IP{192, 0, 2, 0}, Mask: net.CIDRMask(24, 32)}},
