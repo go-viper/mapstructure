@@ -172,7 +172,7 @@ func StringToSliceHookFunc(sep string) DecodeHookFunc {
 		if f.Kind() != reflect.String {
 			return data, nil
 		}
-		if t != reflect.SliceOf(f) {
+		if t.Kind() != reflect.Slice || t.Elem().Kind() != reflect.String {
 			return data, nil
 		}
 
