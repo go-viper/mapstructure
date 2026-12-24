@@ -360,7 +360,7 @@ func WeaklyTypedHook(
 			}
 			return "0", nil
 		case reflect.Float32, reflect.Float64:
-			return strconv.FormatFloat(dataVal.Float(), 'f', -1, 64), nil
+			return strconv.FormatFloat(dataVal.Float(), 'f', -1, dataVal.Type().Bits()), nil
 		case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64:
 			return strconv.FormatInt(dataVal.Int(), 10), nil
 		case reflect.Slice:

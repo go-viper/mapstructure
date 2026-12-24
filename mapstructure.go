@@ -747,7 +747,7 @@ func (d *Decoder) decodeString(name string, data any, val reflect.Value) error {
 	case dataKind == reflect.Uint && d.config.WeaklyTypedInput:
 		val.SetString(strconv.FormatUint(dataVal.Uint(), 10))
 	case dataKind == reflect.Float32 && d.config.WeaklyTypedInput:
-		val.SetString(strconv.FormatFloat(dataVal.Float(), 'f', -1, 64))
+		val.SetString(strconv.FormatFloat(dataVal.Float(), 'f', -1, dataVal.Type().Bits()))
 	case dataKind == reflect.Slice && d.config.WeaklyTypedInput,
 		dataKind == reflect.Array && d.config.WeaklyTypedInput:
 		dataType := dataVal.Type()
