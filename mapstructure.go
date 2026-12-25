@@ -1566,10 +1566,10 @@ func (d *Decoder) decodeStructFromMap(name string, dataVal, val reflect.Value) e
 	}
 
 	dataValKeys := make(map[reflect.Value]struct{})
-	dataValKeysUnused := make(map[any]struct{})
+	dataValKeysUnused := make(map[any]reflect.Value)
 	for _, dataValKey := range dataVal.MapKeys() {
 		dataValKeys[dataValKey] = struct{}{}
-		dataValKeysUnused[dataValKey.Interface()] = struct{}{}
+		dataValKeysUnused[dataValKey.Interface()] = dataValKey
 	}
 
 	targetValKeysUnused := make(map[any]struct{})
@@ -1667,6 +1667,16 @@ func (d *Decoder) decodeStructFromMap(name string, dataVal, val reflect.Value) e
 
 			// Build our field
 			if remain {
+				if !structVal.Field(i).CanSet() {
+					continue
+				}
+				if fieldVal.Kind() != reflect.Map {
+					errs = append(errs, newDecodeError(
+						name+"."+fieldType.Name,
+						fmt.Errorf("error remain-tag field with invalid type: %q", fieldType.Type),
+					))
+					continue
+				}
 				remainField = &field{fieldType, fieldVal}
 			} else {
 				// Normal struct field, store it away
@@ -1750,8 +1760,8 @@ func (d *Decoder) decodeStructFromMap(name string, dataVal, val reflect.Value) e
 	if remainField != nil && len(dataValKeysUnused) > 0 {
 		// Build a map of only the unused values
 		remain := map[any]any{}
-		for key := range dataValKeysUnused {
-			remain[key] = dataVal.MapIndex(reflect.ValueOf(key)).Interface()
+		for key, keyVal := range dataValKeysUnused {
+			remain[key] = dataVal.MapIndex(keyVal).Interface()
 		}
 
 		// Decode it as-if we were just decoding this map onto our map.

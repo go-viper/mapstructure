@@ -4840,3 +4840,321 @@ func TestUnmarshaler_StructToMap(t *testing.T) {
 		t.Errorf("expected Age 30, got %v", result["Age"])
 	}
 }
+
+func TestDecode_RemainInvalidType(t *testing.T) {
+	t.Parallel()
+
+	t.Run("string remain field with extra keys", func(t *testing.T) {
+		t.Parallel()
+
+		var result struct {
+			A     string
+			Extra string `mapstructure:",remain"`
+		}
+
+		err := Decode(map[string]any{"A": "hello", "B": "world"}, &result)
+		if err == nil {
+			t.Fatal("expected an error for non-map remain field, got nil")
+		}
+		var derr interface {
+			Unwrap() []error
+		}
+		if !errors.As(err, &derr) {
+			t.Fatalf("expected joined error, got %T: %s", err, err)
+		}
+		var decodeErr *DecodeError
+		if errs := derr.Unwrap(); len(errs) == 0 || !errors.As(errs[0], &decodeErr) {
+			t.Fatalf("expected *DecodeError, got %T: %s", err, err)
+		}
+		if !strings.Contains(err.Error(), "error remain-tag field with invalid type") {
+			t.Fatalf("unexpected error: %s", err)
+		}
+	})
+
+	t.Run("string remain field without extra keys", func(t *testing.T) {
+		t.Parallel()
+
+		var result struct {
+			A     string
+			Extra string `mapstructure:",remain"`
+		}
+
+		err := Decode(map[string]any{"A": "hello"}, &result)
+		if err == nil {
+			t.Fatal("expected an error for non-map remain field, got nil")
+		}
+		if !strings.Contains(err.Error(), "error remain-tag field with invalid type") {
+			t.Fatalf("unexpected error: %s", err)
+		}
+	})
+
+	t.Run("pointer to map remain field", func(t *testing.T) {
+		t.Parallel()
+
+		var result struct {
+			A     string
+			Extra *map[string]any `mapstructure:",remain"`
+		}
+
+		err := Decode(map[string]any{"A": "hello", "B": "world"}, &result)
+		if err == nil {
+			t.Fatal("expected an error for pointer remain field, got nil")
+		}
+		if !strings.Contains(err.Error(), "error remain-tag field with invalid type") {
+			t.Fatalf("unexpected error: %s", err)
+		}
+	})
+
+	t.Run("non-nil pointer to struct remain field", func(t *testing.T) {
+		t.Parallel()
+
+		type Inner struct {
+			X string
+		}
+		result := struct {
+			A     string
+			Extra *Inner `mapstructure:",remain"`
+		}{
+			Extra: &Inner{},
+		}
+
+		err := Decode(map[string]any{"A": "hello", "B": "world"}, &result)
+		if err == nil {
+			t.Fatal("expected an error for struct pointer remain field, got nil")
+		}
+		if !strings.Contains(err.Error(), "error remain-tag field with invalid type") {
+			t.Fatalf("unexpected error: %s", err)
+		}
+	})
+
+	t.Run("nested struct with invalid remain field", func(t *testing.T) {
+		t.Parallel()
+
+		type Child struct {
+			A     string
+			Extra int `mapstructure:",remain"`
+		}
+		var result struct {
+			Child Child
+		}
+
+		err := Decode(map[string]any{
+			"Child": map[string]any{"A": "hello", "B": "world"},
+		}, &result)
+		if err == nil {
+			t.Fatal("expected an error for nested non-map remain field, got nil")
+		}
+		if !strings.Contains(err.Error(), "'Child.Extra' error remain-tag field with invalid type") {
+			t.Fatalf("unexpected error: %s", err)
+		}
+	})
+}
+
+func TestDecode_RemainUnexported(t *testing.T) {
+	t.Parallel()
+
+	t.Run("unexported map remain field is skipped", func(t *testing.T) {
+		t.Parallel()
+
+		var result struct {
+			A     string
+			extra map[string]any `mapstructure:",remain"`
+		}
+
+		var md Metadata
+		err := DecodeMetadata(map[string]any{"A": "hello", "B": "world"}, &result, &md)
+		if err != nil {
+			t.Fatalf("unexpected error: %s", err)
+		}
+		if result.A != "hello" {
+			t.Errorf("expected A='hello', got %q", result.A)
+		}
+		if result.extra != nil {
+			t.Errorf("expected unexported extra to remain nil, got %#v", result.extra)
+		}
+		if !reflect.DeepEqual(md.Unused, []string{"B"}) {
+			t.Errorf("expected unused [B], got %#v", md.Unused)
+		}
+	})
+
+	t.Run("pre-initialized unexported map remain field is skipped", func(t *testing.T) {
+		t.Parallel()
+
+		result := struct {
+			A     string
+			extra map[string]any `mapstructure:",remain"`
+		}{
+			extra: map[string]any{"existing": 1},
+		}
+
+		err := Decode(map[string]any{"A": "hello", "B": "world"}, &result)
+		if err != nil {
+			t.Fatalf("unexpected error: %s", err)
+		}
+		if !reflect.DeepEqual(result.extra, map[string]any{"existing": 1}) {
+			t.Errorf("expected unexported extra unchanged, got %#v", result.extra)
+		}
+	})
+
+	t.Run("unexported non-map remain field is skipped", func(t *testing.T) {
+		t.Parallel()
+
+		type Inner struct {
+			X string
+		}
+		result := struct {
+			A     string
+			extra *Inner `mapstructure:",remain"`
+		}{
+			extra: &Inner{},
+		}
+
+		err := Decode(map[string]any{"A": "hello", "B": "world"}, &result)
+		if err != nil {
+			t.Fatalf("unexpected error: %s", err)
+		}
+		if result.A != "hello" {
+			t.Errorf("expected A='hello', got %q", result.A)
+		}
+	})
+
+	t.Run("unexported remain field does not shadow exported remain field", func(t *testing.T) {
+		t.Parallel()
+
+		var result struct {
+			A     string
+			Extra map[string]any `mapstructure:",remain"`
+			extra map[string]any `mapstructure:",remain"`
+		}
+
+		err := Decode(map[string]any{"A": "hello", "B": "world"}, &result)
+		if err != nil {
+			t.Fatalf("unexpected error: %s", err)
+		}
+		expected := map[string]any{"B": "world"}
+		if !reflect.DeepEqual(result.Extra, expected) {
+			t.Errorf("expected Extra=%#v, got %#v", expected, result.Extra)
+		}
+		if result.extra != nil {
+			t.Errorf("expected unexported extra to remain nil, got %#v", result.extra)
+		}
+	})
+
+	t.Run("unexported remain field reports unused keys with ErrorUnused", func(t *testing.T) {
+		t.Parallel()
+
+		var result struct {
+			A     string
+			extra map[string]any `mapstructure:",remain"`
+		}
+
+		dec, err := NewDecoder(&DecoderConfig{
+			ErrorUnused: true,
+			Result:      &result,
+		})
+		if err != nil {
+			t.Fatalf("unexpected error: %s", err)
+		}
+		err = dec.Decode(map[string]any{"A": "hello", "B": "world"})
+		if err == nil {
+			t.Fatal("expected ErrorUnused error, got nil")
+		}
+		if !strings.Contains(err.Error(), "has invalid keys: B") {
+			t.Fatalf("unexpected error: %s", err)
+		}
+	})
+
+	t.Run("exported remain field inside squashed unexported embedded struct still decodes", func(t *testing.T) {
+		t.Parallel()
+
+		type embeddedRemain struct {
+			Extra map[string]any `mapstructure:",remain"`
+		}
+		var result struct {
+			embeddedRemain `mapstructure:",squash"`
+			A              string
+		}
+
+		err := Decode(map[string]any{"A": "hello", "B": "world"}, &result)
+		if err != nil {
+			t.Fatalf("unexpected error: %s", err)
+		}
+		expected := map[string]any{"B": "world"}
+		if !reflect.DeepEqual(result.Extra, expected) {
+			t.Errorf("expected Extra=%#v, got %#v", expected, result.Extra)
+		}
+	})
+}
+
+func TestDecode_RemainNilKey(t *testing.T) {
+	t.Parallel()
+
+	t.Run("map[any]any remain preserves nil key and value", func(t *testing.T) {
+		t.Parallel()
+
+		input := map[any]any{
+			"A": "hello",
+			nil: "world",
+		}
+
+		var result struct {
+			A     string
+			Extra map[any]any `mapstructure:",remain"`
+		}
+
+		if err := Decode(input, &result); err != nil {
+			t.Fatalf("unexpected error: %s", err)
+		}
+		if result.A != "hello" {
+			t.Errorf("expected A='hello', got %q", result.A)
+		}
+		expected := map[any]any{nil: "world"}
+		if !reflect.DeepEqual(result.Extra, expected) {
+			t.Errorf("expected Extra=%#v, got %#v", expected, result.Extra)
+		}
+	})
+
+	t.Run("map[any]any remain preserves nil key with nil value", func(t *testing.T) {
+		t.Parallel()
+
+		input := map[any]any{
+			"A": "hello",
+			nil: nil,
+		}
+
+		var result struct {
+			A     string
+			Extra map[any]any `mapstructure:",remain"`
+		}
+
+		if err := Decode(input, &result); err != nil {
+			t.Fatalf("unexpected error: %s", err)
+		}
+		expected := map[any]any{nil: nil}
+		if !reflect.DeepEqual(result.Extra, expected) {
+			t.Errorf("expected Extra=%#v, got %#v", expected, result.Extra)
+		}
+	})
+
+	t.Run("map[string]any remain with nil input key does not panic", func(t *testing.T) {
+		t.Parallel()
+
+		input := map[any]any{
+			"A": "hello",
+			nil: "world",
+		}
+
+		var result struct {
+			A     string
+			Extra map[string]any `mapstructure:",remain"`
+		}
+
+		if err := Decode(input, &result); err != nil {
+			t.Fatalf("unexpected error: %s", err)
+		}
+		expected := map[string]any{"": "world"}
+		if !reflect.DeepEqual(result.Extra, expected) {
+			t.Errorf("expected Extra=%#v, got %#v", expected, result.Extra)
+		}
+	})
+}
