@@ -43,9 +43,25 @@ replace github.com/mitchellh/mapstructure => github.com/go-viper/mapstructure v1
 
 ## Usage & Example
 
-For usage and examples see the [documentation](https://pkg.go.dev/mod/github.com/go-viper/mapstructure/v2).
+Use `Decode` in both directions. To convert a struct to a map, pass the struct
+as the input and a pointer to the map as the destination.
 
-The `Decode` function has examples associated with it there.
+```go
+type Person struct {
+	Name string
+	Age  int
+}
+
+person := Person{Name: "Foo", Age: 30}
+var result map[string]any
+if err := mapstructure.Decode(person, &result); err != nil {
+	panic(err)
+}
+fmt.Println(result)
+// Output: map[Age:30 Name:Foo]
+```
+
+See the [`Decode` documentation](https://pkg.go.dev/github.com/go-viper/mapstructure/v2#Decode) for more examples.
 
 ## But Why?!
 
