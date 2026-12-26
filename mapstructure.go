@@ -617,7 +617,7 @@ func (d *Decoder) decode(name string, input any, outVal reflect.Value) error {
 
 	// Check if the target implements Unmarshaler and use it if not disabled
 	unmarshaled := false
-	if !d.config.DisableUnmarshaler {
+	if !d.config.DisableUnmarshaler && !(outputKind == reflect.Pointer && d.config.ZeroFields) {
 		if unmarshaler, ok := getUnmarshaler(outVal); ok {
 			if err = unmarshaler.UnmarshalMapstructure(input); err != nil {
 				err = newDecodeError(name, err)
@@ -1603,13 +1603,12 @@ func (d *Decoder) decodeStructFromMap(name string, dataVal, val reflect.Value) e
 		for i := 0; i < structType.NumField(); i++ {
 			fieldType := structType.Field(i)
 			fieldVal := structVal.Field(i)
-			if fieldVal.Kind() == reflect.Pointer && fieldVal.Elem().Kind() == reflect.Struct {
-				// Handle embedded struct pointers as embedded structs.
+			if fieldVal.Kind() == reflect.Pointer && fieldVal.Elem().Kind() == reflect.Struct && !d.config.ZeroFields {
 				fieldVal = fieldVal.Elem()
 			}
 
 			// If "squash" is specified in the tag, we squash the field down.
-			squash := d.config.Squash && fieldVal.Kind() == reflect.Struct && fieldType.Anonymous
+			squash := d.config.Squash && fieldType.Anonymous && reflect.Indirect(fieldVal).Kind() == reflect.Struct
 			remain := false
 
 			// We always parse the tags cause we're looking for other tags too

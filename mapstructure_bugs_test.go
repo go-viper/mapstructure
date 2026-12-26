@@ -190,6 +190,47 @@ func TestNestedTypePointerWithDefaults(t *testing.T) {
 	}
 }
 
+func TestZeroFieldsInitializedStructPointers(t *testing.T) {
+	t.Parallel()
+
+	type Cache struct {
+		Size int
+		Path string
+	}
+	defaults := Cache{Size: 4, Path: "shared"}
+	custom := PointerReceiverUnmarshaler{Value: "original"}
+	result := struct {
+		Clear, Replace, Keep *Cache
+		Custom               *PointerReceiverUnmarshaler
+	}{&defaults, &defaults, &defaults, &custom}
+
+	decoder, err := NewDecoder(&DecoderConfig{Result: &result, ZeroFields: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = decoder.Decode(map[string]any{
+		"Clear":   nil,
+		"Replace": map[string]any{"Size": 8},
+		"Custom":  map[string]any{"value": "new"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if result.Clear != nil {
+		t.Errorf("expected nil, got %+v", result.Clear)
+	}
+	if result.Replace == nil || *result.Replace != (Cache{Size: 8}) {
+		t.Errorf("expected only Size to be set, got %+v", result.Replace)
+	}
+	if result.Keep != &defaults || defaults != (Cache{Size: 4, Path: "shared"}) {
+		t.Errorf("changed omitted field or shared defaults: %+v, %+v", result.Keep, defaults)
+	}
+	if result.Custom == nil || result.Custom.Value != "new_unmarshaled" || custom.Value != "original" {
+		t.Errorf("got custom value %+v and original %+v", result.Custom, custom)
+	}
+}
+
 type NestedSlice struct {
 	Vfoo   string
 	Vbars  []Basic
