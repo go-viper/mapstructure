@@ -1421,6 +1421,9 @@ func (d *Decoder) decodeSlice(name string, data any, val reflect.Value) error {
 
 	// If the input value is nil, then don't allocate since empty != nil
 	if dataValKind != reflect.Array && dataVal.IsNil() {
+		if d.config.ZeroFields {
+			val.Set(reflect.Zero(valType))
+		}
 		return nil
 	}
 

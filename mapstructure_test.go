@@ -2104,6 +2104,36 @@ func TestSlice(t *testing.T) {
 	testSliceInput(t, inputStringSlicePointer, outputStringSlice)
 }
 
+func TestDecoder_NilSliceZeroFields(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name       string
+		zeroFields bool
+		input      []string
+		want       []string
+	}{
+		{"nil with ZeroFields", true, nil, nil},
+		{"nil without ZeroFields", false, nil, []string{"old"}},
+		{"empty with ZeroFields", true, []string{}, []string{}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			result := Slice{Vbar: []string{"old"}}
+			decoder, err := NewDecoder(&DecoderConfig{Result: &result, ZeroFields: tt.zeroFields})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := decoder.Decode(map[string][]string{"vbar": tt.input}); err != nil {
+				t.Fatal(err)
+			}
+			if !reflect.DeepEqual(result.Vbar, tt.want) {
+				t.Fatalf("expected %#v, got %#v", tt.want, result.Vbar)
+			}
+		})
+	}
+}
+
 func TestNotEmptyByteSlice(t *testing.T) {
 	t.Parallel()
 
