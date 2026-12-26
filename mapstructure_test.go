@@ -1252,6 +1252,143 @@ func TestDecode_SquashOnInterfaceType(t *testing.T) {
 	}
 }
 
+func TestDecode_SquashOnInterfaceTypeEdgeCases(t *testing.T) {
+	t.Parallel()
+
+	assertDecodeFieldError := func(t *testing.T, err error, wantField, wantSubstr string) {
+		t.Helper()
+		if err == nil {
+			t.Fatalf("expected error for field %q containing %q, got nil", wantField, wantSubstr)
+		}
+		var decErr *DecodeError
+		if !errors.As(err, &decErr) {
+			t.Fatalf("expected *DecodeError, got %T: %s", err, err)
+		}
+		if decErr.Name() != wantField {
+			t.Errorf("expected DecodeError.Name() %q, got %q (err: %s)", wantField, decErr.Name(), err)
+		}
+		if !strings.Contains(decErr.Error(), wantSubstr) {
+			t.Fatalf("unexpected error: %s", err)
+		}
+	}
+
+	t.Run("untyped nil interface is skipped", func(t *testing.T) {
+		t.Parallel()
+
+		type Target struct {
+			Inner any `mapstructure:",squash"`
+			Vbar  string
+		}
+		var result Target
+		err := Decode(map[string]any{"VFoo": "42", "VBar": "43"}, &result)
+		if err != nil {
+			t.Fatalf("unexpected error: %s", err)
+		}
+		if result.Inner != nil {
+			t.Errorf("expected Inner to remain nil, got %#v", result.Inner)
+		}
+		if result.Vbar != "43" {
+			t.Errorf("expected Vbar '43', got %q", result.Vbar)
+		}
+	})
+
+	t.Run("non-pointer struct value returns error", func(t *testing.T) {
+		t.Parallel()
+
+		type Target struct {
+			Inner any `mapstructure:",squash"`
+		}
+		result := Target{Inner: TestInterfaceImpl{}}
+		err := Decode(map[string]any{"VFoo": "42"}, &result)
+		assertDecodeFieldError(t, err, ".Inner", "unsupported type for squash")
+	})
+
+	t.Run("non-pointer primitive value returns error", func(t *testing.T) {
+		t.Parallel()
+
+		type Target struct {
+			Inner any `mapstructure:",squash"`
+		}
+		result := Target{Inner: 123}
+		err := Decode(map[string]any{"VFoo": "42"}, &result)
+		assertDecodeFieldError(t, err, ".Inner", "unsupported type for squash")
+	})
+
+	t.Run("pointer to non-struct returns error", func(t *testing.T) {
+		t.Parallel()
+
+		type Target struct {
+			Inner any `mapstructure:",squash"`
+		}
+		n := 5
+		for _, val := range []any{&n, (*int)(nil)} {
+			result := Target{Inner: val}
+			err := Decode(map[string]any{"VFoo": "42"}, &result)
+			assertDecodeFieldError(t, err, ".Inner", "unsupported type for squashed pointer")
+		}
+	})
+
+	t.Run("typed nil struct pointer allocates and decodes", func(t *testing.T) {
+		t.Parallel()
+
+		var typedNil *TestInterfaceImpl
+		result := SquashOnInterfaceType{
+			TestInterface: typedNil,
+		}
+		err := Decode(map[string]any{"VFoo": "42", "VBar": "43"}, &result)
+		if err != nil {
+			t.Fatalf("unexpected error: %s", err)
+		}
+		if result.GetVfoo() != "42" {
+			t.Errorf("expected VFoo '42', got %q", result.GetVfoo())
+		}
+		if result.Vbar != "43" {
+			t.Errorf("expected Vbar '43', got %q", result.Vbar)
+		}
+	})
+
+	t.Run("defined typed nil struct pointer preserves dynamic type", func(t *testing.T) {
+		t.Parallel()
+
+		type DefinedImplPtr *TestInterfaceImpl
+		type Target struct {
+			Inner any `mapstructure:",squash"`
+			Vbar  string
+		}
+		var typedNil DefinedImplPtr
+		result := Target{Inner: typedNil}
+		err := Decode(map[string]any{"VFoo": "42", "VBar": "43"}, &result)
+		if err != nil {
+			t.Fatalf("unexpected error: %s", err)
+		}
+		got, ok := result.Inner.(DefinedImplPtr)
+		if !ok {
+			t.Fatalf("expected dynamic type DefinedImplPtr, got %T", result.Inner)
+		}
+		if got == nil {
+			t.Fatal("expected allocated DefinedImplPtr, got nil")
+		}
+		if got.Vfoo != "42" {
+			t.Errorf("expected Vfoo '42', got %q", got.Vfoo)
+		}
+		if result.Vbar != "43" {
+			t.Errorf("expected Vbar '43', got %q", result.Vbar)
+		}
+	})
+
+	t.Run("unexported typed nil struct pointer returns error", func(t *testing.T) {
+		t.Parallel()
+
+		type Target struct {
+			inner TestInterface `mapstructure:",squash"`
+		}
+		var typedNil *TestInterfaceImpl
+		result := Target{inner: typedNil}
+		err := Decode(map[string]any{"VFoo": "42"}, &result)
+		assertDecodeFieldError(t, err, ".inner", "unsupported type for squash")
+	})
+}
+
 func TestDecode_SquashOnOuterNestedInterfaceType(t *testing.T) {
 	t.Parallel()
 

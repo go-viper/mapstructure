@@ -1635,7 +1635,34 @@ func (d *Decoder) decodeStructFromMap(name string, dataVal, val reflect.Value) e
 					structs = append(structs, fieldVal)
 				case reflect.Interface:
 					if !fieldVal.IsNil() {
-						structs = append(structs, fieldVal.Elem().Elem())
+						elem := fieldVal.Elem()
+						if elem.Kind() != reflect.Pointer {
+							errs = append(errs, newDecodeError(
+								name+"."+fieldType.Name,
+								fmt.Errorf("unsupported type for squash: %s", elem.Kind()),
+							))
+							continue
+						}
+						if elem.Type().Elem().Kind() != reflect.Struct {
+							errs = append(errs, newDecodeError(
+								name+"."+fieldType.Name,
+								fmt.Errorf("unsupported type for squashed pointer: %s", elem.Type().Elem().Kind()),
+							))
+							continue
+						}
+						if elem.IsNil() {
+							if !fieldVal.CanSet() {
+								errs = append(errs, newDecodeError(
+									name+"."+fieldType.Name,
+									fmt.Errorf("unsupported type for squash: %s", fieldVal.Kind()),
+								))
+								continue
+							}
+							pType := elem.Type()
+							elem = reflect.New(pType.Elem()).Convert(pType)
+							fieldVal.Set(elem)
+						}
+						structs = append(structs, elem.Elem())
 					}
 				case reflect.Pointer:
 					if fieldVal.Type().Elem().Kind() == reflect.Struct {
