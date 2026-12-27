@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"reflect"
 	"sort"
 	"strings"
@@ -1886,6 +1887,43 @@ func TestMap(t *testing.T) {
 
 	if result.Vother["bar"] != "bar" {
 		t.Errorf("'bar' key should be bar, got: %#v", result.Vother["bar"])
+	}
+}
+
+func TestDecodeMapNaNKey(t *testing.T) {
+	t.Parallel()
+
+	for _, tt := range []struct {
+		name  string
+		input any
+		weak  bool
+	}{
+		{"map", map[float64]string{math.NaN(): "missing", 1: "one"}, false},
+		{"merge", []map[string]string{{"NaN": "missing"}, {"1": "one"}}, true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			var got map[float64]string
+			decoder, err := NewDecoder(&DecoderConfig{
+				Result:           &got,
+				WeaklyTypedInput: tt.weak,
+				ZeroFields:       tt.weak,
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := decoder.Decode(tt.input); err != nil {
+				t.Fatal(err)
+			}
+			if len(got) != 2 || got[1] != "one" {
+				t.Fatalf("unexpected entries: %v", got)
+			}
+			for k, v := range got {
+				if math.IsNaN(k) && v == "missing" {
+					return
+				}
+			}
+			t.Fatalf("missing NaN entry: %v", got)
+		})
 	}
 }
 
