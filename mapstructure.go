@@ -1080,8 +1080,9 @@ func (d *Decoder) decodeMapFromSlice(name string, dataVal reflect.Value, val ref
 			name+"["+strconv.Itoa(i)+"]",
 			dataVal.Index(i).Interface(), currentVal)
 		if d.config.ZeroFields {
-			for _, key := range currentVal.MapKeys() {
-				valMap.SetMapIndex(key, currentVal.MapIndex(key))
+			iter := currentVal.MapRange()
+			for iter.Next() {
+				valMap.SetMapIndex(iter.Key(), iter.Value())
 			}
 			val.Set(valMap)
 		}
@@ -1115,7 +1116,10 @@ func (d *Decoder) decodeMapFromMap(name string, dataVal reflect.Value, val refle
 		return nil
 	}
 
-	for _, k := range dataVal.MapKeys() {
+	// A key such as NaN cannot be used to look up its value again.
+	iter := dataVal.MapRange()
+	for iter.Next() {
+		k := iter.Key()
 		fieldName := name + "[" + k.String() + "]"
 
 		// First decode the key into the proper type
@@ -1126,7 +1130,7 @@ func (d *Decoder) decodeMapFromMap(name string, dataVal reflect.Value, val refle
 		}
 
 		// Next decode the data into the proper type
-		v := dataVal.MapIndex(k).Interface()
+		v := iter.Value().Interface()
 		currentVal := reflect.Indirect(reflect.New(valElemType))
 		if err := d.decode(fieldName, v, currentVal); err != nil {
 			errs = append(errs, err)
