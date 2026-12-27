@@ -35,6 +35,9 @@ func typedDecodeHook(h DecodeHookFunc) DecodeHookFunc {
 	potential := []any{f1, f2, f3}
 
 	v := reflect.ValueOf(h)
+	if !v.IsValid() || (v.Kind() == reflect.Func && v.IsNil()) {
+		return nil
+	}
 	vt := v.Type()
 	for _, raw := range potential {
 		pt := reflect.ValueOf(raw).Type()

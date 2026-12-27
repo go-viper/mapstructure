@@ -303,6 +303,30 @@ func TestComposeDecodeHookFunc_safe_nofuncs(t *testing.T) {
 	}
 }
 
+func TestDecodeHookExec_NilHook(t *testing.T) {
+	_, err := DecodeHookExec(nil, reflect.ValueOf(""), reflect.ValueOf(""))
+	if err == nil || err.Error() != "invalid decode hook signature" {
+		t.Fatalf("expected invalid decode hook signature error, got %v", err)
+	}
+}
+
+func TestComposeDecodeHookFunc_NilHook(t *testing.T) {
+	f := ComposeDecodeHookFunc(nil)
+	_, err := DecodeHookExec(f, reflect.ValueOf(""), reflect.ValueOf(""))
+	if err == nil || err.Error() != "invalid decode hook signature" {
+		t.Fatalf("expected invalid decode hook signature error, got %v", err)
+	}
+}
+
+func TestComposeDecodeHookFunc_TypedNilHook(t *testing.T) {
+	var hook DecodeHookFuncType
+	f := ComposeDecodeHookFunc(hook)
+	_, err := DecodeHookExec(f, reflect.ValueOf(""), reflect.ValueOf(""))
+	if err == nil || err.Error() != "invalid decode hook signature" {
+		t.Fatalf("expected invalid decode hook signature error, got %v", err)
+	}
+}
+
 func TestComposeDecodeHookFunc_ReflectValueHook(t *testing.T) {
 	reflectValueHook := func(
 		f reflect.Kind,
