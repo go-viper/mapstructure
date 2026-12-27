@@ -2988,6 +2988,21 @@ func TestNonPtrValue(t *testing.T) {
 	}
 }
 
+func TestNewDecoderNilConfig(t *testing.T) {
+	t.Parallel()
+
+	decoder, err := NewDecoder(nil)
+	if err == nil {
+		t.Fatal("expected an error for a nil decoder config")
+	}
+	if decoder != nil {
+		t.Fatalf("expected no decoder, got %#v", decoder)
+	}
+	if err.Error() != "decoder config must not be nil" {
+		t.Fatalf("unexpected error: %s", err)
+	}
+}
+
 func TestTagged(t *testing.T) {
 	t.Parallel()
 
