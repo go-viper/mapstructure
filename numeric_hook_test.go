@@ -12,7 +12,7 @@ func TestWeaklyTypedHookNumericWidths(t *testing.T) {
 	t.Parallel()
 	for _, input := range []any{
 		int(12), int8(12), int16(12), int32(12), int64(12),
-		uint(12), uint8(12), uint16(12), uint32(12), uint64(12),
+		uint(12), uint8(12), uint16(12), uint32(12), uint64(12), uintptr(12),
 		float32(12), float64(12),
 	} {
 		t.Run(fmt.Sprintf("%T", input), func(t *testing.T) {

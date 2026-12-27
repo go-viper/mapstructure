@@ -1847,7 +1847,7 @@ func getKind(val reflect.Value) reflect.Kind {
 	switch {
 	case kind >= reflect.Int && kind <= reflect.Int64:
 		return reflect.Int
-	case kind >= reflect.Uint && kind <= reflect.Uint64:
+	case kind >= reflect.Uint && kind <= reflect.Uintptr:
 		return reflect.Uint
 	case kind >= reflect.Float32 && kind <= reflect.Float64:
 		return reflect.Float32
