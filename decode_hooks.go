@@ -369,7 +369,7 @@ func WeaklyTypedHook(
 			if elemKind == reflect.Uint8 {
 				return string(dataVal.Interface().([]uint8)), nil
 			}
-		case reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64:
+		case reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64, reflect.Uintptr:
 			return strconv.FormatUint(dataVal.Uint(), 10), nil
 		}
 	}

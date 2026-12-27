@@ -4840,3 +4840,25 @@ func TestUnmarshaler_StructToMap(t *testing.T) {
 		t.Errorf("expected Age 30, got %v", result["Age"])
 	}
 }
+
+func TestDecodeUintptr(t *testing.T) {
+	t.Parallel()
+
+	type handle uintptr
+	var result struct {
+		ID     uintptr
+		Handle handle
+		Count  uint64
+	}
+	input := map[string]any{
+		"ID":     ^uintptr(0),
+		"Handle": uint(42),
+		"Count":  handle(7),
+	}
+	if err := Decode(input, &result); err != nil {
+		t.Fatal(err)
+	}
+	if result.ID != ^uintptr(0) || result.Handle != 42 || result.Count != 7 {
+		t.Fatalf("unexpected result: %+v", result)
+	}
+}
