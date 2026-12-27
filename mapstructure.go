@@ -1152,15 +1152,7 @@ func (d *Decoder) decodeMapFromStruct(name string, dataVal reflect.Value, val re
 			continue
 		}
 
-		// Next get the actual value of this field and verify it is assignable
-		// to the map value.
 		fieldValue := dataVal.Field(i)
-		if !fieldValue.Type().AssignableTo(valMap.Type().Elem()) {
-			return newDecodeError(
-				name+"."+f.Name,
-				fmt.Errorf("cannot assign type %q to map value field of type %q", fieldValue.Type(), valMap.Type().Elem()),
-			)
-		}
 
 		tagValue, _ := getTagValue(f, d.config.TagName)
 		keyName := d.config.MapFieldName(f.Name)
@@ -1216,6 +1208,14 @@ func (d *Decoder) decodeMapFromStruct(name string, dataVal reflect.Value, val re
 						)
 					}
 
+					if !v.Type().Key().AssignableTo(valMap.Type().Key()) ||
+						!v.Type().Elem().AssignableTo(valMap.Type().Elem()) {
+						return newDecodeError(
+							name+"."+f.Name,
+							fmt.Errorf("cannot assign type %q to map value field of type %q", v.Type(), valMap.Type()),
+						)
+					}
+
 					ptr := v.MapRange()
 					for ptr.Next() {
 						valMap.SetMapIndex(ptr.Key(), ptr.Value())
@@ -1234,6 +1234,17 @@ func (d *Decoder) decodeMapFromStruct(name string, dataVal reflect.Value, val re
 				continue
 			}
 			keyName = tagValue
+		}
+
+		// Verify the field value is assignable to the map value. This check
+		// runs after tag handling so that ignored ("-"), omitted
+		// (omitempty/omitzero) and squashed fields, whose values are never
+		// assigned to the map directly, do not fail it.
+		if !squash && !fieldValue.Type().AssignableTo(valMap.Type().Elem()) {
+			return newDecodeError(
+				name+"."+f.Name,
+				fmt.Errorf("cannot assign type %q to map value field of type %q", fieldValue.Type(), valMap.Type().Elem()),
+			)
 		}
 
 		switch v.Kind() {
