@@ -1269,7 +1269,11 @@ func (d *Decoder) decodeMapFromStruct(name string, dataVal reflect.Value, val re
 					valMap.SetMapIndex(k, vMap.MapIndex(k))
 				}
 			} else {
-				valMap.SetMapIndex(reflect.ValueOf(keyName), vMap)
+				mapKey, err := decodeMapFieldKey(name+"."+f.Name, keyName, valMap.Type().Key())
+				if err != nil {
+					return err
+				}
+				valMap.SetMapIndex(mapKey, vMap)
 			}
 
 		case reflect.Slice:
@@ -1299,7 +1303,11 @@ func (d *Decoder) decodeMapFromStruct(name string, dataVal reflect.Value, val re
 
 				vSlice = reflect.Indirect(addrVal)
 
-				valMap.SetMapIndex(reflect.ValueOf(keyName), vSlice)
+				mapKey, err := decodeMapFieldKey(name+"."+f.Name, keyName, valMap.Type().Key())
+				if err != nil {
+					return err
+				}
+				valMap.SetMapIndex(mapKey, vSlice)
 
 				break
 			}
@@ -1308,7 +1316,11 @@ func (d *Decoder) decodeMapFromStruct(name string, dataVal reflect.Value, val re
 			fallthrough
 
 		default:
-			valMap.SetMapIndex(reflect.ValueOf(keyName), v)
+			mapKey, err := decodeMapFieldKey(name+"."+f.Name, keyName, valMap.Type().Key())
+			if err != nil {
+				return err
+			}
+			valMap.SetMapIndex(mapKey, v)
 		}
 	}
 
@@ -1821,6 +1833,21 @@ func (d *Decoder) decodeStructFromMap(name string, dataVal, val reflect.Value) e
 	}
 
 	return nil
+}
+
+func decodeMapFieldKey(name, keyName string, keyType reflect.Type) (reflect.Value, error) {
+	mapKey := reflect.ValueOf(keyName)
+	if mapKey.Type().AssignableTo(keyType) {
+		return mapKey, nil
+	}
+	if mapKey.Type().ConvertibleTo(keyType) && keyType.Kind() == reflect.String {
+		return mapKey.Convert(keyType), nil
+	}
+
+	return reflect.Value{}, newDecodeError(name, &UnconvertibleTypeError{
+		Expected: reflect.New(keyType).Elem(),
+		Value:    keyName,
+	})
 }
 
 func isEmptyValue(v reflect.Value) bool {

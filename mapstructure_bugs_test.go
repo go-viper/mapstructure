@@ -745,3 +745,50 @@ func TestDecodeToMapWithMultipleIndirection(t *testing.T) {
 		}
 	})
 }
+
+// Regression test for struct-to-map conversion with a non-string map key.
+// Struct field names cannot be represented by numeric or boolean map keys and
+// must return a decode error instead of panicking in reflect.SetMapIndex.
+func TestDecodeStructToMapWithNonStringKey(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name   string
+		result any
+	}{
+		{name: "int", result: new(map[int]any)},
+		{name: "bool", result: new(map[bool]any)},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			defer func() {
+				if recovered := recover(); recovered != nil {
+					t.Fatalf("Decode panicked: %v", recovered)
+				}
+			}()
+
+			err := Decode(struct{ Value string }{Value: "test"}, tc.result)
+			if err == nil {
+				t.Fatal("expected a decode error")
+			}
+		})
+	}
+}
+
+func TestDecodeStructToMapWithNamedStringKey(t *testing.T) {
+	t.Parallel()
+
+	type Key string
+	input := struct {
+		Value string `mapstructure:"custom_key"`
+	}{Value: "test"}
+
+	var result map[Key]any
+	if err := Decode(input, &result); err != nil {
+		t.Fatal(err)
+	}
+	if len(result) != 1 || result[Key("custom_key")] != input.Value {
+		t.Fatalf("expected only custom_key=%q, got %#v", input.Value, result)
+	}
+}
