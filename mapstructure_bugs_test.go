@@ -745,3 +745,46 @@ func TestDecodeToMapWithMultipleIndirection(t *testing.T) {
 		}
 	})
 }
+
+func TestDecode_StructToTypedMapWithIgnoredFields(t *testing.T) {
+	t.Parallel()
+
+	type Inner struct {
+		A string
+	}
+
+	type Source struct {
+		Inner  `mapstructure:",squash"`
+		Name   string
+		Secret int               `mapstructure:"-"`
+		Count  int               `mapstructure:",omitempty"`
+		Rest   map[string]string `mapstructure:",remain"`
+	}
+
+	var result map[string]string
+
+	err := Decode(Source{
+		Inner:  Inner{A: "a"},
+		Name:   "n",
+		Secret: 1,
+		Rest:   map[string]string{"x": "y"},
+	}, &result)
+	if err != nil {
+		t.Fatalf("Decode failed: %v", err)
+	}
+
+	expected := map[string]string{"A": "a", "Name": "n", "x": "y"}
+	if !reflect.DeepEqual(result, expected) {
+		t.Fatalf("expected %#v, got %#v", expected, result)
+	}
+
+	type BadRemain struct {
+		Name string
+		Rest map[string]int `mapstructure:",remain"`
+	}
+
+	var bad map[string]string
+	if err := Decode(BadRemain{Name: "n", Rest: map[string]int{"x": 1}}, &bad); err == nil {
+		t.Fatal("expected an error for a remain field with a mismatched map type")
+	}
+}
