@@ -475,6 +475,10 @@ func WeakDecodeMetadata(input any, output any, metadata *Metadata) error {
 // a decoder has been returned, the same configuration must not be used
 // again.
 func NewDecoder(config *DecoderConfig) (*Decoder, error) {
+	if config == nil {
+		return nil, errors.New("decoder config must not be nil")
+	}
+
 	val := reflect.ValueOf(config.Result)
 	if val.Kind() != reflect.Ptr {
 		return nil, errors.New("result must be a pointer")
