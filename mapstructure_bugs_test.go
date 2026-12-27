@@ -141,6 +141,59 @@ func TestDecode_NilValue(t *testing.T) {
 	}
 }
 
+func TestDecode_ErrorUnsetSkipsUnexportedFields(t *testing.T) {
+	t.Parallel()
+
+	t.Run("ErrorUnset", func(t *testing.T) {
+		type result struct {
+			Visible int
+			hidden  int
+		}
+
+		var output result
+		decoder, err := NewDecoder(&DecoderConfig{
+			ErrorUnset: true,
+			Result:     &output,
+		})
+		if err != nil {
+			t.Fatalf("NewDecoder returned an error: %s", err)
+		}
+
+		if err := decoder.Decode(map[string]any{"Visible": 1}); err != nil {
+			t.Fatalf("Decode returned an error for an unexported field: %s", err)
+		}
+		if output.Visible != 1 {
+			t.Fatalf("Visible = %d, want 1", output.Visible)
+		}
+	})
+
+	t.Run("Metadata", func(t *testing.T) {
+		type result struct {
+			Visible int
+			hidden  int
+		}
+
+		var (
+			output result
+			md     Metadata
+		)
+		decoder, err := NewDecoder(&DecoderConfig{
+			Metadata: &md,
+			Result:   &output,
+		})
+		if err != nil {
+			t.Fatalf("NewDecoder returned an error: %s", err)
+		}
+
+		if err := decoder.Decode(map[string]any{"Visible": 1}); err != nil {
+			t.Fatalf("Decode returned an error: %s", err)
+		}
+		if !reflect.DeepEqual(md.Unset, []string{}) {
+			t.Fatalf("Metadata.Unset = %#v, want an empty slice", md.Unset)
+		}
+	})
+}
+
 // #48
 func TestNestedTypePointerWithDefaults(t *testing.T) {
 	t.Parallel()

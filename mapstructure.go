@@ -1665,6 +1665,12 @@ func (d *Decoder) decodeStructFromMap(name string, dataVal, val reflect.Value) e
 				continue
 			}
 
+			// Unexported fields cannot be set by the decoder. Skip them before
+			// tracking unset fields or retaining a remain field.
+			if !fieldVal.CanSet() {
+				continue
+			}
+
 			// Build our field
 			if remain {
 				remainField = &field{fieldType, fieldVal}
