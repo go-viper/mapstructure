@@ -788,3 +788,42 @@ func TestDecode_StructToTypedMapWithIgnoredFields(t *testing.T) {
 		t.Fatal("expected an error for a remain field with a mismatched map type")
 	}
 }
+
+func TestDecode_SquashedStructToTypedMapKeyTypes(t *testing.T) {
+	t.Parallel()
+
+	type Inner struct{ Name string }
+	type Source struct {
+		Inner `mapstructure:",squash"`
+	}
+
+	// A field name cannot be an int map key: this must be a decode
+	// error, not a panic in SetMapIndex.
+	var intResult map[int]string
+	if err := Decode(Source{Inner: Inner{Name: "ok"}}, &intResult); err == nil {
+		t.Fatal("expected an error decoding a squashed struct into map[int]string")
+	}
+
+	// A named string key type receives the converted field name.
+	type Key string
+	var keyResult map[Key]string
+	if err := Decode(Source{Inner: Inner{Name: "ok"}}, &keyResult); err != nil {
+		t.Fatalf("Decode failed: %v", err)
+	}
+	if expected := map[Key]string{"Name": "ok"}; !reflect.DeepEqual(keyResult, expected) {
+		t.Fatalf("expected %#v, got %#v", expected, keyResult)
+	}
+
+	// A remain field inserts its own already-typed keys, so copying
+	// map[int]string into map[int]string still works.
+	type Remain struct {
+		Rest map[int]string `mapstructure:",remain"`
+	}
+	var remainResult map[int]string
+	if err := Decode(Remain{Rest: map[int]string{1: "one"}}, &remainResult); err != nil {
+		t.Fatalf("Decode failed: %v", err)
+	}
+	if expected := map[int]string{1: "one"}; !reflect.DeepEqual(remainResult, expected) {
+		t.Fatalf("expected %#v, got %#v", expected, remainResult)
+	}
+}
