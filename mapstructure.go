@@ -1247,6 +1247,20 @@ func (d *Decoder) decodeMapFromStruct(name string, dataVal reflect.Value, val re
 			)
 		}
 
+		// The field name is the map key, so it must be usable as the map's
+		// key type: convert it for named string key types and return an
+		// error for incompatible key types (e.g. int) instead of panicking
+		// in SetMapIndex. Squashed fields insert their inner fields' keys
+		// (checked when those fields are decoded) and remain fields insert
+		// their own already-typed keys, so neither needs this check.
+		var mapKey reflect.Value
+		if !squash {
+			var err error
+			mapKey, err = decodeMapFieldKey(name+"."+f.Name, keyName, valMap.Type().Key())
+			if err != nil {
+				return err
+			}
+		}
 		switch v.Kind() {
 		// this is an embedded struct, so handle it differently
 		case reflect.Struct:
@@ -1280,7 +1294,7 @@ func (d *Decoder) decodeMapFromStruct(name string, dataVal reflect.Value, val re
 					valMap.SetMapIndex(k, vMap.MapIndex(k))
 				}
 			} else {
-				valMap.SetMapIndex(reflect.ValueOf(keyName), vMap)
+				valMap.SetMapIndex(mapKey, vMap)
 			}
 
 		case reflect.Slice:
@@ -1310,7 +1324,7 @@ func (d *Decoder) decodeMapFromStruct(name string, dataVal reflect.Value, val re
 
 				vSlice = reflect.Indirect(addrVal)
 
-				valMap.SetMapIndex(reflect.ValueOf(keyName), vSlice)
+				valMap.SetMapIndex(mapKey, vSlice)
 
 				break
 			}
@@ -1319,7 +1333,7 @@ func (d *Decoder) decodeMapFromStruct(name string, dataVal reflect.Value, val re
 			fallthrough
 
 		default:
-			valMap.SetMapIndex(reflect.ValueOf(keyName), v)
+			valMap.SetMapIndex(mapKey, v)
 		}
 	}
 
@@ -1328,6 +1342,24 @@ func (d *Decoder) decodeMapFromStruct(name string, dataVal reflect.Value, val re
 	}
 
 	return nil
+}
+
+// decodeMapFieldKey converts a struct field name to the destination map's
+// key type. Plain and named string key types are supported; any other key
+// type cannot be represented by a field name and is an error.
+func decodeMapFieldKey(name, keyName string, keyType reflect.Type) (reflect.Value, error) {
+	mapKey := reflect.ValueOf(keyName)
+	if mapKey.Type().AssignableTo(keyType) {
+		return mapKey, nil
+	}
+	if keyType.Kind() == reflect.String && mapKey.Type().ConvertibleTo(keyType) {
+		return mapKey.Convert(keyType), nil
+	}
+
+	return reflect.Value{}, newDecodeError(name, &UnconvertibleTypeError{
+		Expected: reflect.New(keyType).Elem(),
+		Value:    keyName,
+	})
 }
 
 func (d *Decoder) decodePtr(name string, data any, val reflect.Value) (bool, error) {
