@@ -1851,6 +1851,33 @@ func TestDecoder_ErrorUnset_AllowUnsetPointer(t *testing.T) {
 	}
 }
 
+func TestDecoder_ErrorUnset_AllowUnsetInitializedStructPointer(t *testing.T) {
+	t.Parallel()
+
+	type settings struct {
+		Label string
+	}
+	defaults := &settings{Label: "default"}
+	result := struct {
+		Options *settings
+	}{Options: defaults}
+
+	decoder, err := NewDecoder(&DecoderConfig{
+		ErrorUnset:        true,
+		AllowUnsetPointer: true,
+		Result:            &result,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := decoder.Decode(map[string]any{}); err != nil {
+		t.Fatal(err)
+	}
+	if result.Options != defaults || result.Options.Label != "default" {
+		t.Errorf("optional field changed: %+v", result.Options)
+	}
+}
+
 func TestMap(t *testing.T) {
 	t.Parallel()
 
