@@ -827,3 +827,37 @@ func TestDecode_SquashedStructToTypedMapKeyTypes(t *testing.T) {
 		t.Fatalf("expected %#v, got %#v", expected, remainResult)
 	}
 }
+
+func TestDecode_SquashedDeepSliceToTypedMap(t *testing.T) {
+	t.Parallel()
+
+	type Item struct{ Name string }
+	type Inner struct {
+		Items []Item `mapstructure:",deep"`
+	}
+	type Source struct {
+		Inner `mapstructure:",squash"`
+	}
+
+	in := Source{Inner{[]Item{{"ok"}}}}
+
+	// The original []Item fits map[string][]Item, but ",deep" converts it
+	// to []map[string]any, which does not: this must be a decode error,
+	// not a panic in SetMapIndex.
+	var typed map[string][]Item
+	if err := Decode(in, &typed); err == nil {
+		t.Fatal("expected an error decoding a deep slice into map[string][]Item")
+	}
+
+	// The same input still decodes into map[string]any.
+	var untyped map[string]any
+	if err := Decode(in, &untyped); err != nil {
+		t.Fatalf("Decode failed: %v", err)
+	}
+	expected := map[string]any{
+		"Items": []map[string]any{{"Name": "ok"}},
+	}
+	if !reflect.DeepEqual(untyped, expected) {
+		t.Fatalf("expected %#v, got %#v", expected, untyped)
+	}
+}
