@@ -1324,6 +1324,17 @@ func (d *Decoder) decodeMapFromStruct(name string, dataVal reflect.Value, val re
 
 				vSlice = reflect.Indirect(addrVal)
 
+				// The deep conversion above can change the slice type
+				// (e.g. []Item becomes []map[string]any), so the value
+				// actually written may no longer fit a typed destination
+				// even though the original field did. Return a decode
+				// error instead of panicking in SetMapIndex.
+				if !vSlice.Type().AssignableTo(valMap.Type().Elem()) {
+					return newDecodeError(
+						name+"."+f.Name,
+						fmt.Errorf("cannot assign type %q to map value field of type %q", vSlice.Type(), valMap.Type().Elem()),
+					)
+				}
 				valMap.SetMapIndex(mapKey, vSlice)
 
 				break
