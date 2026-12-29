@@ -1152,15 +1152,7 @@ func (d *Decoder) decodeMapFromStruct(name string, dataVal reflect.Value, val re
 			continue
 		}
 
-		// Next get the actual value of this field and verify it is assignable
-		// to the map value.
 		fieldValue := dataVal.Field(i)
-		if !fieldValue.Type().AssignableTo(valMap.Type().Elem()) {
-			return newDecodeError(
-				name+"."+f.Name,
-				fmt.Errorf("cannot assign type %q to map value field of type %q", fieldValue.Type(), valMap.Type().Elem()),
-			)
-		}
 
 		tagValue, _ := getTagValue(f, d.config.TagName)
 		keyName := d.config.MapFieldName(f.Name)
@@ -1216,6 +1208,14 @@ func (d *Decoder) decodeMapFromStruct(name string, dataVal reflect.Value, val re
 						)
 					}
 
+					if !v.Type().Key().AssignableTo(valMap.Type().Key()) ||
+						!v.Type().Elem().AssignableTo(valMap.Type().Elem()) {
+						return newDecodeError(
+							name+"."+f.Name,
+							fmt.Errorf("cannot assign type %q to map value field of type %q", v.Type(), valMap.Type()),
+						)
+					}
+
 					ptr := v.MapRange()
 					for ptr.Next() {
 						valMap.SetMapIndex(ptr.Key(), ptr.Value())
@@ -1236,6 +1236,31 @@ func (d *Decoder) decodeMapFromStruct(name string, dataVal reflect.Value, val re
 			keyName = tagValue
 		}
 
+		// Verify the field value is assignable to the map value. This check
+		// runs after tag handling so that ignored ("-"), omitted
+		// (omitempty/omitzero) and squashed fields, whose values are never
+		// assigned to the map directly, do not fail it.
+		if !squash && !fieldValue.Type().AssignableTo(valMap.Type().Elem()) {
+			return newDecodeError(
+				name+"."+f.Name,
+				fmt.Errorf("cannot assign type %q to map value field of type %q", fieldValue.Type(), valMap.Type().Elem()),
+			)
+		}
+
+		// The field name is the map key, so it must be usable as the map's
+		// key type: convert it for named string key types and return an
+		// error for incompatible key types (e.g. int) instead of panicking
+		// in SetMapIndex. Squashed fields insert their inner fields' keys
+		// (checked when those fields are decoded) and remain fields insert
+		// their own already-typed keys, so neither needs this check.
+		var mapKey reflect.Value
+		if !squash {
+			var err error
+			mapKey, err = decodeMapFieldKey(name+"."+f.Name, keyName, valMap.Type().Key())
+			if err != nil {
+				return err
+			}
+		}
 		switch v.Kind() {
 		// this is an embedded struct, so handle it differently
 		case reflect.Struct:
@@ -1269,7 +1294,7 @@ func (d *Decoder) decodeMapFromStruct(name string, dataVal reflect.Value, val re
 					valMap.SetMapIndex(k, vMap.MapIndex(k))
 				}
 			} else {
-				valMap.SetMapIndex(reflect.ValueOf(keyName), vMap)
+				valMap.SetMapIndex(mapKey, vMap)
 			}
 
 		case reflect.Slice:
@@ -1299,7 +1324,18 @@ func (d *Decoder) decodeMapFromStruct(name string, dataVal reflect.Value, val re
 
 				vSlice = reflect.Indirect(addrVal)
 
-				valMap.SetMapIndex(reflect.ValueOf(keyName), vSlice)
+				// The deep conversion above can change the slice type
+				// (e.g. []Item becomes []map[string]any), so the value
+				// actually written may no longer fit a typed destination
+				// even though the original field did. Return a decode
+				// error instead of panicking in SetMapIndex.
+				if !vSlice.Type().AssignableTo(valMap.Type().Elem()) {
+					return newDecodeError(
+						name+"."+f.Name,
+						fmt.Errorf("cannot assign type %q to map value field of type %q", vSlice.Type(), valMap.Type().Elem()),
+					)
+				}
+				valMap.SetMapIndex(mapKey, vSlice)
 
 				break
 			}
@@ -1308,7 +1344,7 @@ func (d *Decoder) decodeMapFromStruct(name string, dataVal reflect.Value, val re
 			fallthrough
 
 		default:
-			valMap.SetMapIndex(reflect.ValueOf(keyName), v)
+			valMap.SetMapIndex(mapKey, v)
 		}
 	}
 
@@ -1317,6 +1353,24 @@ func (d *Decoder) decodeMapFromStruct(name string, dataVal reflect.Value, val re
 	}
 
 	return nil
+}
+
+// decodeMapFieldKey converts a struct field name to the destination map's
+// key type. Plain and named string key types are supported; any other key
+// type cannot be represented by a field name and is an error.
+func decodeMapFieldKey(name, keyName string, keyType reflect.Type) (reflect.Value, error) {
+	mapKey := reflect.ValueOf(keyName)
+	if mapKey.Type().AssignableTo(keyType) {
+		return mapKey, nil
+	}
+	if keyType.Kind() == reflect.String && mapKey.Type().ConvertibleTo(keyType) {
+		return mapKey.Convert(keyType), nil
+	}
+
+	return reflect.Value{}, newDecodeError(name, &UnconvertibleTypeError{
+		Expected: reflect.New(keyType).Elem(),
+		Value:    keyName,
+	})
 }
 
 func (d *Decoder) decodePtr(name string, data any, val reflect.Value) (bool, error) {

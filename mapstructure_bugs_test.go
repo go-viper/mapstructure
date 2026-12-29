@@ -745,3 +745,119 @@ func TestDecodeToMapWithMultipleIndirection(t *testing.T) {
 		}
 	})
 }
+
+func TestDecode_StructToTypedMapWithIgnoredFields(t *testing.T) {
+	t.Parallel()
+
+	type Inner struct {
+		A string
+	}
+
+	type Source struct {
+		Inner  `mapstructure:",squash"`
+		Name   string
+		Secret int               `mapstructure:"-"`
+		Count  int               `mapstructure:",omitempty"`
+		Rest   map[string]string `mapstructure:",remain"`
+	}
+
+	var result map[string]string
+
+	err := Decode(Source{
+		Inner:  Inner{A: "a"},
+		Name:   "n",
+		Secret: 1,
+		Rest:   map[string]string{"x": "y"},
+	}, &result)
+	if err != nil {
+		t.Fatalf("Decode failed: %v", err)
+	}
+
+	expected := map[string]string{"A": "a", "Name": "n", "x": "y"}
+	if !reflect.DeepEqual(result, expected) {
+		t.Fatalf("expected %#v, got %#v", expected, result)
+	}
+
+	type BadRemain struct {
+		Name string
+		Rest map[string]int `mapstructure:",remain"`
+	}
+
+	var bad map[string]string
+	if err := Decode(BadRemain{Name: "n", Rest: map[string]int{"x": 1}}, &bad); err == nil {
+		t.Fatal("expected an error for a remain field with a mismatched map type")
+	}
+}
+
+func TestDecode_SquashedStructToTypedMapKeyTypes(t *testing.T) {
+	t.Parallel()
+
+	type Inner struct{ Name string }
+	type Source struct {
+		Inner `mapstructure:",squash"`
+	}
+
+	// A field name cannot be an int map key: this must be a decode
+	// error, not a panic in SetMapIndex.
+	var intResult map[int]string
+	if err := Decode(Source{Inner: Inner{Name: "ok"}}, &intResult); err == nil {
+		t.Fatal("expected an error decoding a squashed struct into map[int]string")
+	}
+
+	// A named string key type receives the converted field name.
+	type Key string
+	var keyResult map[Key]string
+	if err := Decode(Source{Inner: Inner{Name: "ok"}}, &keyResult); err != nil {
+		t.Fatalf("Decode failed: %v", err)
+	}
+	if expected := map[Key]string{"Name": "ok"}; !reflect.DeepEqual(keyResult, expected) {
+		t.Fatalf("expected %#v, got %#v", expected, keyResult)
+	}
+
+	// A remain field inserts its own already-typed keys, so copying
+	// map[int]string into map[int]string still works.
+	type Remain struct {
+		Rest map[int]string `mapstructure:",remain"`
+	}
+	var remainResult map[int]string
+	if err := Decode(Remain{Rest: map[int]string{1: "one"}}, &remainResult); err != nil {
+		t.Fatalf("Decode failed: %v", err)
+	}
+	if expected := map[int]string{1: "one"}; !reflect.DeepEqual(remainResult, expected) {
+		t.Fatalf("expected %#v, got %#v", expected, remainResult)
+	}
+}
+
+func TestDecode_SquashedDeepSliceToTypedMap(t *testing.T) {
+	t.Parallel()
+
+	type Item struct{ Name string }
+	type Inner struct {
+		Items []Item `mapstructure:",deep"`
+	}
+	type Source struct {
+		Inner `mapstructure:",squash"`
+	}
+
+	in := Source{Inner{[]Item{{"ok"}}}}
+
+	// The original []Item fits map[string][]Item, but ",deep" converts it
+	// to []map[string]any, which does not: this must be a decode error,
+	// not a panic in SetMapIndex.
+	var typed map[string][]Item
+	if err := Decode(in, &typed); err == nil {
+		t.Fatal("expected an error decoding a deep slice into map[string][]Item")
+	}
+
+	// The same input still decodes into map[string]any.
+	var untyped map[string]any
+	if err := Decode(in, &untyped); err != nil {
+		t.Fatalf("Decode failed: %v", err)
+	}
+	expected := map[string]any{
+		"Items": []map[string]any{{"Name": "ok"}},
+	}
+	if !reflect.DeepEqual(untyped, expected) {
+		t.Fatalf("expected %#v, got %#v", expected, untyped)
+	}
+}
