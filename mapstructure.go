@@ -822,7 +822,7 @@ func (d *Decoder) decodeInt(name string, data any, val reflect.Value) error {
 			return newDecodeError(name, &ParseError{
 				Expected: val,
 				Value:    data,
-				Err:      err,
+				Err:      wrapStrconvNumError(err),
 			})
 		}
 		val.SetInt(i)
@@ -984,7 +984,7 @@ func (d *Decoder) decodeFloat(name string, data any, val reflect.Value) error {
 			return newDecodeError(name, &ParseError{
 				Expected: val,
 				Value:    data,
-				Err:      err,
+				Err:      wrapStrconvNumError(err),
 			})
 		}
 		val.SetFloat(i)

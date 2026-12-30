@@ -7,6 +7,7 @@ import (
 	"io"
 	"reflect"
 	"sort"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -424,6 +425,8 @@ func TestDecode_JSONNumberPointer(t *testing.T) {
 		{"invalid_int64", "invalid", int64(0), true},
 		{"invalid_uint64", "invalid", uint64(0), true},
 		{"invalid_float64", "invalid", float64(0), true},
+		{"fractional_int64", "1.5", int64(0), true},
+		{"overflow_float64", "1e400", float64(0), true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			result := reflect.New(reflect.TypeOf(tc.want))
@@ -432,6 +435,13 @@ func TestDecode_JSONNumberPointer(t *testing.T) {
 				var parseErr *ParseError
 				if !errors.As(err, &parseErr) {
 					t.Fatalf("expected ParseError, got %v", err)
+				}
+				var numErr *strconv.NumError
+				if !errors.As(parseErr.Err, &numErr) || numErr.Num != tc.input.String() {
+					t.Fatalf("expected original numeric error for %q, got %v", tc.input, parseErr.Err)
+				}
+				if strings.Contains(err.Error(), strconv.Quote(tc.input.String())) {
+					t.Errorf("error includes the input value: %v", err)
 				}
 				return
 			}
