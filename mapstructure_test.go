@@ -727,6 +727,48 @@ func TestDecode_EmbeddedPointer(t *testing.T) {
 	}
 }
 
+func TestDecode_SquashNilEmbeddedPointerToMap(t *testing.T) {
+	t.Parallel()
+
+	type Inner struct {
+		Foo string `mapstructure:"foo"`
+	}
+
+	type Outer struct {
+		*Inner `mapstructure:",squash"`
+
+		Bar string `mapstructure:"bar"`
+	}
+
+	t.Run("nil", func(t *testing.T) {
+		t.Parallel()
+
+		var result map[string]any
+		if err := Decode(Outer{Bar: "b"}, &result); err != nil {
+			t.Fatalf("err: %s", err)
+		}
+
+		expected := map[string]any{"bar": "b"}
+		if !reflect.DeepEqual(result, expected) {
+			t.Fatalf("expected: %#v, got: %#v", expected, result)
+		}
+	})
+
+	t.Run("non-nil", func(t *testing.T) {
+		t.Parallel()
+
+		var result map[string]any
+		if err := Decode(Outer{Inner: &Inner{Foo: "f"}, Bar: "b"}, &result); err != nil {
+			t.Fatalf("err: %s", err)
+		}
+
+		expected := map[string]any{"foo": "f", "bar": "b"}
+		if !reflect.DeepEqual(result, expected) {
+			t.Fatalf("expected: %#v, got: %#v", expected, result)
+		}
+	})
+}
+
 func TestDecode_EmbeddedSlice(t *testing.T) {
 	t.Parallel()
 

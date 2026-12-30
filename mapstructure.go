@@ -1195,6 +1195,11 @@ func (d *Decoder) decodeMapFromStruct(name string, dataVal reflect.Value, val re
 			// If "squash" is specified in the tag, we squash the field down.
 			squash = squash || strings.Contains(tagValue[index+1:], d.config.SquashTagOption)
 			if squash {
+				// A nil pointer to a struct has no fields to squash.
+				if v.Kind() == reflect.Pointer && v.IsNil() && v.Type().Elem().Kind() == reflect.Struct {
+					continue
+				}
+
 				// When squashing, the embedded type can be a pointer to a struct.
 				if v.Kind() == reflect.Pointer && v.Elem().Kind() == reflect.Struct {
 					v = v.Elem()
