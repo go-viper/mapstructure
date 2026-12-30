@@ -4840,3 +4840,58 @@ func TestUnmarshaler_StructToMap(t *testing.T) {
 		t.Errorf("expected Age 30, got %v", result["Age"])
 	}
 }
+
+func TestDecode_IgnoreDashTag(t *testing.T) {
+	t.Parallel()
+
+	type Target struct {
+		Name    string `mapstructure:"name"`
+		Ignored string `mapstructure:"-"`
+		AlsoIgn string `mapstructure:"-,omitempty"`
+	}
+
+	t.Run("ErrorUnset and Metadata.Unset skip ignored fields", func(t *testing.T) {
+		t.Parallel()
+		var result Target
+		var md Metadata
+		dec, err := NewDecoder(&DecoderConfig{
+			Result:     &result,
+			ErrorUnset: true,
+			Metadata:   &md,
+		})
+		if err != nil {
+			t.Fatalf("unexpected error creating decoder: %v", err)
+		}
+		if err := dec.Decode(map[string]any{"name": "alice"}); err != nil {
+			t.Fatalf("expected no error for ignored fields with ErrorUnset, got: %v", err)
+		}
+		if result.Name != "alice" || result.Ignored != "" || result.AlsoIgn != "" {
+			t.Fatalf("unexpected result: %+v", result)
+		}
+		if len(md.Unset) != 0 {
+			t.Fatalf("expected empty Metadata.Unset, got: %v", md.Unset)
+		}
+	})
+
+	t.Run("map key '-' does not populate ignored field", func(t *testing.T) {
+		t.Parallel()
+		var result Target
+		var md Metadata
+		dec, err := NewDecoder(&DecoderConfig{
+			Result:   &result,
+			Metadata: &md,
+		})
+		if err != nil {
+			t.Fatalf("unexpected error creating decoder: %v", err)
+		}
+		if err := dec.Decode(map[string]any{"name": "alice", "-": "secret"}); err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if result.Ignored != "" {
+			t.Fatalf("expected Ignored field to stay empty, got: %q", result.Ignored)
+		}
+		if len(md.Unused) != 1 || md.Unused[0] != "-" {
+			t.Fatalf("expected '-' in Metadata.Unused, got: %v", md.Unused)
+		}
+	})
+}
