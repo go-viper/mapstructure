@@ -1685,6 +1685,9 @@ func (d *Decoder) decodeStructFromMap(name string, dataVal, val reflect.Value) e
 			continue
 		}
 		tagValue = strings.SplitN(tagValue, ",", 2)[0]
+		if tagValue == "-" {
+			continue
+		}
 		if tagValue != "" {
 			fieldName = tagValue
 		} else {
