@@ -1284,20 +1284,15 @@ func (d *Decoder) decodeMapFromStruct(name string, dataVal reflect.Value, val re
 
 				sType := reflect.SliceOf(childType)
 
-				addrVal := reflect.New(sType)
-
-				vSlice := reflect.MakeSlice(sType, v.Len(), v.Cap())
-
+				vSlice := reflect.New(sType).Elem()
 				if v.Len() > 0 {
-					reflect.Indirect(addrVal).Set(vSlice)
-
-					err := d.decode(keyName, v.Interface(), reflect.Indirect(addrVal))
-					if err != nil {
+					vSlice.Set(reflect.MakeSlice(sType, v.Len(), v.Cap()))
+					if err := d.decode(keyName, v.Interface(), vSlice); err != nil {
 						return err
 					}
+				} else if !v.IsNil() {
+					vSlice.Set(reflect.MakeSlice(sType, 0, 0))
 				}
-
-				vSlice = reflect.Indirect(addrVal)
 
 				valMap.SetMapIndex(reflect.ValueOf(keyName), vSlice)
 
