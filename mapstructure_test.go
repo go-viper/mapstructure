@@ -4067,6 +4067,35 @@ func TestDecode_structArrayDeepMap(t *testing.T) {
 	}
 }
 
+func TestDecode_DeepEmptySlices(t *testing.T) {
+	t.Parallel()
+
+	type Child struct{ Name string }
+	input := struct {
+		Children []Child  `mapstructure:"children,deep,omitzero"`
+		Missing  []Child  `mapstructure:"missing,deep"`
+		Labels   []string `mapstructure:"labels,deep"`
+		Omitted  []string `mapstructure:"omitted,deep,omitempty"`
+	}{
+		Children: []Child{},
+		Labels:   []string{},
+		Omitted:  []string{},
+	}
+
+	var got map[string]any
+	if err := Decode(input, &got); err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]any{
+		"children": []map[string]any{},
+		"missing":  []map[string]any(nil),
+		"labels":   []string{},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %#v, want %#v", got, want)
+	}
+}
+
 func TestDecoder_RootName(t *testing.T) {
 	t.Parallel()
 
